@@ -3,6 +3,7 @@ package com.nevin.twizkit.gui;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.nevin.twizkit.Keybinds;
 import com.nevin.twizkit.feature.ChestMemory;
+import com.nevin.twizkit.feature.MapLimit;
 import com.nevin.twizkit.feature.MapStore;
 import com.nevin.twizkit.feature.Minimap;
 import com.nevin.twizkit.feature.Waypoints;
@@ -21,8 +22,8 @@ import org.jspecify.annotations.Nullable;
 
 /** Full-screen map of everywhere you've explored: drag to move, scroll to zoom, right-click for a waypoint. */
 public class WorldMapScreen extends Screen {
-	private static final float[] ZOOMS = {0.0625F, 0.125F, 0.25F, 0.5F, 1F, 2F, 4F, 8F};
-	private static int zoom = 4;
+	private static final float[] ZOOMS = {0.03125F, 0.0625F, 0.125F, 0.25F, 0.5F, 1F, 2F, 4F, 8F};
+	private static int zoom = 5;
 	private final @Nullable Screen parent;
 	private double centerX;
 	private double centerZ;
@@ -38,6 +39,40 @@ public class WorldMapScreen extends Screen {
 		if (minecraft.player != null && centerX == 0 && centerZ == 0) {
 			centerX = minecraft.player.getX();
 			centerZ = minecraft.player.getZ();
+		}
+	}
+
+	private MapLimit.@Nullable Limit limit() {
+		return MapLimit.here(minecraft);
+	}
+
+	/** The furthest you can zoom out: with a map limit, until all of it fits on screen. */
+	private int minZoom() {
+		MapLimit.Limit limit = limit();
+		if (limit == null) {
+			return 1;
+		}
+		// the extra far step only when that isn't too many map regions to keep loaded
+		long regions = (limit.sizeX() / MapStore.REGION + 2L) * (limit.sizeZ() / MapStore.REGION + 2L);
+		int min = regions <= 900 ? 0 : 1;
+		while (min < ZOOMS.length - 1 && limit.sizeX() * ZOOMS[min + 1] <= width && limit.sizeZ() * ZOOMS[min + 1] <= height - 42) {
+			min++;
+		}
+		return min;
+	}
+
+	private static double clampAxis(double center, double half, int min, int max) {
+		return max - min <= half * 2 ? (min + max) / 2.0 : Math.clamp(center, min + half, max - half);
+	}
+
+	/** Keeps the view inside the map limit. */
+	private void keepInside() {
+		zoom = Math.max(zoom, minZoom());
+		MapLimit.Limit limit = limit();
+		if (limit != null) {
+			// the bars at the top and bottom may cover the map, so allow a little past the edge there
+			centerX = clampAxis(centerX, width / 2.0 / scale(), limit.minX(), limit.maxX());
+			centerZ = clampAxis(centerZ, (height / 2.0 - 26) / scale(), limit.minZ(), limit.maxZ());
 		}
 	}
 
@@ -70,8 +105,7 @@ public class WorldMapScreen extends Screen {
 	private java.util.List<Button> buttons() {
 		java.util.List<Button> list = new java.util.ArrayList<>();
 		int x = width - 6;
-		String[] labels = XaeroImport.available() ? new String[] {"Close", "Centre", XaeroImport.recolour() ? "Redo Xaero Import" : "Import Xaero Map"} : new String[] {"Close", "Centre"};
-		for (String label : labels) {
+		for (String label : labels()) {
 			int w = font.width(label) + 10;
 			x -= w;
 			Runnable action = switch (label) {
@@ -80,6 +114,7 @@ public class WorldMapScreen extends Screen {
 					centerX = minecraft.player.getX();
 					centerZ = minecraft.player.getZ();
 				};
+				case "Limit" -> () -> minecraft.gui.setScreen(new MapLimitScreen(this));
 				default -> XaeroImport::start;
 			};
 			list.add(new Button(x, 5, w, label, action));
@@ -99,13 +134,20 @@ public class WorldMapScreen extends Screen {
 		if (!Minimap.hasSurface(minecraft.level)) {
 			g.centeredText(font, Component.literal("No map here: this dimension has a roof"), width / 2, height / 2, 0xFF8A909C);
 		} else {
+			keepInside();
 			drawRegions(g);
+			drawLimit(g);
 			drawMarkers(g, mx, my);
 		}
 
 		// top bar
 		g.fill(0, 0, width, 24, 0xC0101216);
 		String where = Waypoints.dimensionName(Waypoints.currentDimension(minecraft));
+		String part = com.nevin.twizkit.feature.Place.part();
+		if (!part.isEmpty() && minecraft.getCurrentServer() != null) {
+			// a second server behind the same address, with a map of its own
+			where += " (" + part + ")";
+		}
 		g.text(font, Component.literal("World Map  \u00b7  " + where), 8, 8, 0xFFE0E3EA);
 		for (Button b : buttons()) {
 			boolean hover = b.hit(mx, my);
@@ -149,6 +191,13 @@ public class WorldMapScreen extends Screen {
 		int r1x = Math.floorDiv((int) Math.floor(worldX(width)), MapStore.REGION);
 		int r0z = Math.floorDiv((int) Math.floor(worldZ(0)), MapStore.REGION);
 		int r1z = Math.floorDiv((int) Math.floor(worldZ(height)), MapStore.REGION);
+		MapLimit.Limit limit = limit();
+		if (limit != null) {
+			r0x = Math.max(r0x, Math.floorDiv(limit.minX(), MapStore.REGION));
+			r1x = Math.min(r1x, Math.floorDiv(limit.maxX() - 1, MapStore.REGION));
+			r0z = Math.max(r0z, Math.floorDiv(limit.minZ(), MapStore.REGION));
+			r1z = Math.min(r1z, Math.floorDiv(limit.maxZ() - 1, MapStore.REGION));
+		}
 		for (int rx = r0x; rx <= r1x; rx++) {
 			for (int rz = r0z; rz <= r1z; rz++) {
 				int tint = com.nevin.twizkit.feature.Minimap.dayNightTint(minecraft);
@@ -171,12 +220,31 @@ public class WorldMapScreen extends Screen {
 		}
 	}
 
+	/** Covers what's past the map limit and draws a line along it. */
+	private void drawLimit(GuiGraphicsExtractor g) {
+		MapLimit.Limit limit = limit();
+		if (limit == null) {
+			return;
+		}
+		int x0 = Math.clamp(screenX(limit.minX()), -2, width + 2), x1 = Math.clamp(screenX(limit.maxX()), -2, width + 2);
+		int y0 = Math.clamp(screenY(limit.minZ()), -2, height + 2), y1 = Math.clamp(screenY(limit.maxZ()), -2, height + 2);
+		g.fill(0, 0, width, y0, 0xFF0E0F12);
+		g.fill(0, y1, width, height, 0xFF0E0F12);
+		g.fill(0, y0, x0, y1, 0xFF0E0F12);
+		g.fill(x1, y0, width, y1, 0xFF0E0F12);
+		g.fill(x0 - 1, y0 - 1, x1 + 1, y0, Minimap.LIMIT_LINE);
+		g.fill(x0 - 1, y1, x1 + 1, y1 + 1, Minimap.LIMIT_LINE);
+		g.fill(x0 - 1, y0, x0, y1, Minimap.LIMIT_LINE);
+		g.fill(x1, y0, x1 + 1, y1, Minimap.LIMIT_LINE);
+	}
+
 	private com.nevin.twizkit.feature.PortalMemory.@Nullable Portal hoveredPortal;
 
 	/** Where you've walked this session: a faint dotted line. */
 	private void drawTrail(GuiGraphicsExtractor g) {
 		double[] prev = null;
 		int size = scale() >= 2 ? 2 : 1;
+		walked.clear();
 		for (double[] p : com.nevin.twizkit.feature.Trail.here(minecraft)) {
 			if (Double.isNaN(p[0])) {
 				prev = null;
@@ -187,29 +255,57 @@ public class WorldMapScreen extends Screen {
 				prev = new double[] {x1, y1};
 			}
 			// dots along the step, one every couple of pixels
+			if (Math.max(x1, prev[0]) < 0 || Math.max(y1, prev[1]) < 0 || Math.min(x1, prev[0]) > width || Math.min(y1, prev[1]) > height) {
+				prev[0] = x1;
+				prev[1] = y1;
+				continue; // off the screen
+			}
 			double len = Math.hypot(x1 - prev[0], y1 - prev[1]);
 			int n = Math.max(1, (int) (len / 2));
 			for (int i = 1; i <= n; i++) {
 				int x = (int) Math.round(prev[0] + (x1 - prev[0]) * i / n);
 				int y = (int) Math.round(prev[1] + (y1 - prev[1]) * i / n);
-				if (x >= 0 && y >= 0 && x < width && y < height) {
-					g.fill(x, y, x + size, y + size, 0xC0FFE27A);
+				if (x >= 0 && y >= 0 && x < width && y < height && !walked.get(y * width + x)) {
+					walked.set(y * width + x);
+					trail.add(x, y);
 				}
 			}
 			prev[0] = x1;
 			prev[1] = y1;
 		}
+		trail.draw(g, size, 0xC0FFE27A);
 	}
+
+	private final com.nevin.twizkit.hud.Dots trail = new com.nevin.twizkit.hud.Dots();
+	/** Screen pixels that already have a trail dot this frame. */
+	private final java.util.BitSet walked = new java.util.BitSet();
+
+	private String[] labels;
+	private long labelsAt;
+
+	/** The buttons on offer; looking for Xaero data reads the disk, so only twice a second. */
+	private String[] labels() {
+		long now = System.currentTimeMillis();
+		if (labels == null || now - labelsAt > 500) {
+			labelsAt = now;
+			labels = XaeroImport.available() ? new String[] {"Close", "Centre", "Limit", XaeroImport.recolour() ? "Redo Xaero Import" : "Import Xaero Map"}
+					: new String[] {"Close", "Centre", "Limit"};
+		}
+		return labels;
+	}
+
+	private Waypoints.@Nullable Waypoint hoveredWaypoint;
 
 	private void drawMarkers(GuiGraphicsExtractor g, int mx, int my) {
 		hoveredPortal = null;
+		hoveredWaypoint = null;
 		drawTrail(g);
 		String dimension = Waypoints.currentDimension(minecraft);
 		String hoverName = null;
 		int hx = 0;
 		int hy = 0;
 		for (Waypoints.Waypoint w : Waypoints.here()) {
-			if (!w.visible || !w.dimension.equals(dimension)) {
+			if (!Waypoints.shown(w) || !w.dimension.equals(dimension)) {
 				continue;
 			}
 			int x = screenX(w.x + 0.5);
@@ -219,7 +315,8 @@ public class WorldMapScreen extends Screen {
 			String symbol = w.symbolOrInitial();
 			g.centeredText(font, Component.literal(symbol), x, y - 3, brightness(w.color) > 0.6 ? 0xFF000000 : 0xFFFFFFFF);
 			if (Math.abs(mx - x) <= 5 && Math.abs(my - y) <= 5) {
-				hoverName = w.displayName() + "  (" + w.x + " " + w.y + " " + w.z + ")";
+				hoverName = w.displayName() + "  (" + w.x + " " + w.y + " " + w.z + ")   (right-click: edit or share)";
+				hoveredWaypoint = w;
 				hx = x;
 				hy = y;
 			}
@@ -240,6 +337,7 @@ public class WorldMapScreen extends Screen {
 					hx = x;
 					hy = y;
 					hoveredPortal = portal;
+					hoveredWaypoint = null;
 				}
 			}
 		}
@@ -312,6 +410,10 @@ public class WorldMapScreen extends Screen {
 			}
 		}
 		if (event.isRightMouse() && event.y() > 24 && event.y() < height - 18 && minecraft.player != null) {
+			if (hoveredWaypoint != null) {
+				minecraft.gui.setScreen(new WaypointEditScreen(this, hoveredWaypoint, false));
+				return true;
+			}
 			if (hoveredPortal != null) {
 				com.nevin.twizkit.feature.PortalMemory.forget(hoveredPortal);
 				hoveredPortal = null;
@@ -342,7 +444,7 @@ public class WorldMapScreen extends Screen {
 		// zoom around the cursor
 		double wx = worldX(mx);
 		double wz = worldZ(my);
-		zoom = Math.clamp(zoom + (scrollY > 0 ? 1 : -1), 0, ZOOMS.length - 1);
+		zoom = Math.clamp(zoom + (scrollY > 0 ? 1 : -1), minZoom(), ZOOMS.length - 1);
 		centerX = wx - (mx - width / 2.0) / scale();
 		centerZ = wz - (my - height / 2.0) / scale();
 		return true;

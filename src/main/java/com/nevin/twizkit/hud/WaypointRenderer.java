@@ -61,7 +61,7 @@ public final class WaypointRenderer {
 			all.add(chest);
 		}
 		for (Waypoints.Waypoint w : all) {
-			if (!w.visible || !w.dimension.equals(dimension)) {
+			if (!Waypoints.shown(w) || !w.dimension.equals(dimension)) {
 				continue;
 			}
 			double dx = w.x + 0.5 - eye.x;
@@ -133,7 +133,7 @@ public final class WaypointRenderer {
 
 		int below = half + 3;
 		if (c.showDistance) {
-			String distance = s.distance() >= 1000 ? String.format("%.1fkm", s.distance() / 1000.0) : (int) s.distance() + "m";
+			String distance = s.distance() >= 1000 ? kilometres(s.distance()) : (int) s.distance() + "m";
 			g.text(font, distance, -font.width(distance) / 2, below, 0xFFE0E0E0, true);
 		}
 		// a death spot with items still on the ground always shows its countdown
@@ -144,6 +144,11 @@ public final class WaypointRenderer {
 			g.text(font, name, -nw / 2, -half - 11, 0xFFFFFFFF, false);
 		}
 		g.pose().popMatrix();
+	}
+
+	private static String kilometres(double blocks) {
+		long tenths = Math.round(blocks / 100);
+		return tenths / 10 + "." + tenths % 10 + "km";
 	}
 
 	private static float brightness(int argb) {

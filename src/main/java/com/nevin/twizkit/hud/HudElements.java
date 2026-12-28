@@ -13,13 +13,20 @@ public final class HudElements {
 	private HudElements() {
 	}
 
+	private static List<HudElement> all;
+	/** Counts the HUD's frames, so an element can work something out once per frame. */
+	static int frame;
+
 	public static List<HudElement> all() {
-		List<HudElement> list = new ArrayList<>(InfoOverlay.ELEMENTS);
-		list.add(ArmorHudElement.INSTANCE);
-		list.add(LookAtElement.INSTANCE);
-		list.add(RestartElement.INSTANCE);
-		list.add(MinimapElement.INSTANCE);
-		return list;
+		if (all == null) {
+			List<HudElement> list = new ArrayList<>(InfoOverlay.ELEMENTS);
+			list.add(ArmorHudElement.INSTANCE);
+			list.add(LookAtElement.INSTANCE);
+			list.add(RestartElement.INSTANCE);
+			list.add(MinimapElement.INSTANCE);
+			all = List.copyOf(list);
+		}
+		return all;
 	}
 
 	/** Screen rectangle {x, y, w, h} of an element (scaled), or null when it shows nothing. */
@@ -52,6 +59,7 @@ public final class HudElements {
 		if (mc.player == null || mc.gui.screen() instanceof HudEditorScreen) {
 			return;
 		}
+		frame++;
 		ModConfig config = ConfigManager.get();
 		boolean debugOpen = mc.getDebugOverlay().showDebugScreen();
 		for (HudElement element : all()) {

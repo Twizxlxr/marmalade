@@ -80,14 +80,33 @@ public final class LookAtInfo {
 		return new Info(ItemStack.EMPTY, Component.literal("Look-at Info"), lines);
 	}
 
+	private static Info last;
+	private static Object lastTarget;
+	private static long lastTick = -1;
+	private static int ticks;
+
+	/** What you're looking at now. Looking at the same thing, it's worked out again once a tick, not every frame. */
 	public static Info current(Minecraft mc) {
 		if (mc.player == null || mc.level == null) {
+			last = null;
+			lastTarget = null;
 			return null;
 		}
 		if (cfg().hideInScreens && mc.gui.screen() != null) {
 			return null;
 		}
 		HitResult hit = mc.hitResult;
+		Object target = hit instanceof EntityHitResult entity ? entity.getEntity()
+				: hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK ? block.getBlockPos() : mc.level;
+		if (ticks != lastTick || !target.equals(lastTarget)) {
+			lastTick = ticks;
+			lastTarget = target;
+			last = find(mc, hit);
+		}
+		return last;
+	}
+
+	private static Info find(Minecraft mc, HitResult hit) {
 		if (cfg().fluids) {
 			HitResult fluidHit = mc.player.pick(mc.player.blockInteractionRange(), 1.0F, true);
 			if (fluidHit instanceof BlockHitResult bhr && fluidHit.getType() == HitResult.Type.BLOCK) {
@@ -303,6 +322,7 @@ public final class LookAtInfo {
 	// ---------------------------------------------------------------- keys
 
 	public static void tick(Minecraft mc) {
+		ticks++;
 		while (Keybinds.LOOK_TOGGLE.consumeClick()) {
 			cfg().enabled = !cfg().enabled;
 			ConfigManager.save();

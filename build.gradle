@@ -46,6 +46,14 @@ loom {
 			vmArg "-Dtwizkit.testworld=true"
 			programArgs "--graphicsBackend", "opengl", "--width", "1600", "--height", "900"
 		}
+		// "gradlew runPerf": how much time each part takes, in the test world. Compare versions with it.
+		perf {
+			client()
+			name = "Perf"
+			vmArg "-Dtwizkit.perf=true"
+			runDir project.findProperty("checkDir") ?: "run"
+			programArgs "--width", "1600", "--height", "900"
+		}
 		// "gradlew runShowcase": clean screenshots of each feature for the Modrinth page.
 		showcase {
 			client()
@@ -53,6 +61,22 @@ loom {
 			vmArg "-Dtwizkit.showcase=true"
 			programArgs "--graphicsBackend", "opengl", "--width", "1600", "--height", "900"
 		}
+	}
+}
+
+// The test tools stay in the project; players don't need them.
+jar {
+	exclude "com/nevin/twizkit/dev/**", "com/nevin/twizkit/gui/ScreenSelfTest*.class"
+}
+
+// "gradlew runJar": starts the finished jar the way a launcher does, to check nothing in it needs the test tools.
+tasks.register("runJar", net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+	// -PnoMod starts the plain game instead, to compare
+	mods.setFrom(project.hasProperty("noMod") ? [] : tasks.named("jar"))
+	runDir = file("build/run-jar")
+	programArgs.addAll("--quickPlaySingleplayer", "TwizKit Test World")
+	if (project.hasProperty("backend")) {
+		programArgs.addAll("--graphicsBackend", project.property("backend"))
 	}
 }
 

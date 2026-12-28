@@ -104,16 +104,32 @@ public final class ChestMemory {
 		return data;
 	}
 
+	private static final java.util.concurrent.atomic.AtomicInteger SAVES = new java.util.concurrent.atomic.AtomicInteger();
+
+	/** Writes the file in the background: with hundreds of chests it's too slow for closing a chest to wait on. */
 	private static void save() {
-		try (Writer writer = Files.newBufferedWriter(FILE, StandardCharsets.UTF_8)) {
-			GSON.toJson(data(), writer);
-		} catch (Exception e) {
-			TwizKit.LOGGER.warn("Could not save {}", FILE, e);
-		}
+		// what's stored for a chest is never changed, only replaced, so copying the maps is enough
+		Map<String, Map<String, Stored>> copy = new LinkedHashMap<>();
+		data().forEach((context, chests) -> copy.put(context, new LinkedHashMap<>(chests)));
+		int save = SAVES.incrementAndGet();
+		MapStore.inBackground(() -> {
+			if (save != SAVES.get()) {
+				return; // a newer save is waiting
+			}
+			Path temp = FILE.resolveSibling(FILE.getFileName() + ".tmp");
+			try {
+				try (Writer writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
+					GSON.toJson(copy, writer);
+				}
+				Files.move(temp, FILE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			} catch (Exception e) {
+				TwizKit.LOGGER.warn("Could not save {}", FILE, e);
+			}
+		});
 	}
 
 	private static Map<String, Stored> here() {
-		return data().computeIfAbsent(SlotLock.context(), k -> new LinkedHashMap<>());
+		return data().computeIfAbsent(Place.context(), k -> new LinkedHashMap<>());
 	}
 
 	private static String key(String dimension, BlockPos pos) {
@@ -225,6 +241,32 @@ public final class ChestMemory {
 
 	public static void forgetHere() {
 		here().clear();
+		save();
+	}
+
+	/** Measuring runs: pretend chests far away. */
+	public static void testFill(int chests) {
+		for (int n = 0; n < chests; n++) {
+			Stored stored = new Stored();
+			stored.dimension = "perf:test";
+			stored.x = n;
+			stored.block = "minecraft:chest";
+			for (int k = 0; k < 27; k++) {
+				StoredItem item = new StoredItem();
+				item.id = "minecraft:stone";
+				item.count = k + 1;
+				stored.items.add(item);
+			}
+			here().put("perf|" + n, stored);
+		}
+	}
+
+	public static void testClear() {
+		here().keySet().removeIf(key -> key.startsWith("perf|"));
+		save();
+	}
+
+	public static void testSave() {
 		save();
 	}
 

@@ -88,24 +88,11 @@ public class MinimapElement extends HudElement {
 		String dimension = Waypoints.currentDimension(mc);
 
 		// where you've walked
-		for (double[] p : com.nevin.twizkit.feature.Trail.here(mc)) {
-			if (Double.isNaN(p[0])) {
-				continue;
-			}
-			float[] o = Minimap.toMap(px, pz, p[0], p[1], yaw, rotate);
-			float tx = o[0] * toGui, ty = o[1] * toGui;
-			if (round ? tx * tx + ty * ty > (radius - 3) * (radius - 3) : Math.abs(tx) > radius - 2 || Math.abs(ty) > radius - 2) {
-				continue;
-			}
-			g.pose().pushMatrix();
-			g.pose().translate(c + tx - 0.5F, c + ty - 0.5F);
-			g.fill(0, 0, 1, 1, 0xC0FFE27A);
-			g.pose().popMatrix();
-		}
+		drawTrail(g, mc, px, pz, yaw, rotate, round, c);
 
 		// waypoints, your death spots and a Find Item chest, kept on the rim when they're off the map
 		for (Waypoints.Waypoint w : Waypoints.here()) {
-			if (w.visible && w.dimension.equals(dimension)) {
+			if (Waypoints.shown(w) && w.dimension.equals(dimension)) {
 				dot(g, Minimap.toMap(px, pz, w.x + 0.5, w.z + 0.5, yaw, rotate), toGui, c, radius, round, w.color);
 			}
 		}
@@ -168,6 +155,40 @@ public class MinimapElement extends HudElement {
 
 		// you: an arrow pointing the way you face (always up when the map turns with you)
 		PlayerArrow.draw(g, c, c, rotate ? 0 : yaw + 180, PlayerArrow.minimapSize());
+	}
+
+	private static final com.nevin.twizkit.hud.Dots TRAIL = new Dots();
+	/** Blocks around you that already have a trail dot this frame. */
+	private static final java.util.BitSet WALKED = new java.util.BitSet();
+
+	private static void drawTrail(GuiGraphicsExtractor g, Minecraft mc, double px, double pz, float yaw, boolean rotate, boolean round, float c) {
+		float perPixel = Minimap.blocksPerPixel();
+		// how far the map's corners are, in blocks
+		int reach = (int) Math.ceil(c * perPixel * 1.4143F) + 1;
+		int across = reach * 2 + 1;
+		int westX = (int) Math.floor(px) - reach, northZ = (int) Math.floor(pz) - reach;
+		// the same turn as Minimap.toMap
+		float angle = (float) Math.toRadians(yaw);
+		float sin = rotate ? Mth.sin(angle) : 0, cos = rotate ? Mth.cos(angle) : -1;
+		float limit = round ? c - 3 : c - 2;
+		WALKED.clear();
+		for (double[] p : com.nevin.twizkit.feature.Trail.here(mc)) {
+			// a break in the trail is NaN, which fails this too
+			if (!(Math.abs(p[0] - px) < reach && Math.abs(p[1] - pz) < reach)) {
+				continue;
+			}
+			float dx = (float) (p[0] - px) / perPixel, dz = (float) (p[1] - pz) / perPixel;
+			float x = -cos * dx - sin * dz, y = sin * dx - cos * dz;
+			if (round ? x * x + y * y > limit * limit : Math.abs(x) > limit || Math.abs(y) > limit) {
+				continue;
+			}
+			int block = ((int) Math.floor(p[1]) - northZ) * across + (int) Math.floor(p[0]) - westX;
+			if (!WALKED.get(block)) {
+				WALKED.set(block);
+				TRAIL.add(c + x - 0.5F, c + y - 0.5F);
+			}
+		}
+		TRAIL.draw(g, 1, 0xC0FFE27A);
 	}
 
 	private static void dot(GuiGraphicsExtractor g, float[] offset, float toGui, float c, float radius, boolean round, int color) {

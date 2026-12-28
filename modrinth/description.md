@@ -37,11 +37,20 @@ Open the settings with **J**, from Mod Menu, or with the TwizKit button in Optio
 - **Durability guard**: stops you using a diamond or netherite tool that's about to break (hold Left Alt to override)
 - **Slot lock**: lock items so they can't be dropped or moved (N over a slot)
 - **Recipe viewer**: search any item next to your inventory and see how to craft, smelt, smith or brew it (vanilla recipes)
+- **Shulker box preview**: point at a shulker box to see everything inside, slot by slot
 
-### 🗺️ Minimap, waypoints and zoom
-- **Surface minimap** in vanilla map colours: round or square, north-up or turning with you, with your waypoints on it. No caves, no mobs, so it's fine on any server
-- **World map (M)** that remembers everywhere you explore: drag to move, scroll to zoom, right-click to add a waypoint. **Imports your Xaero World Map** so nothing you've explored is lost
-- **Waypoints** with in-world markers and a list, plus an automatic **death waypoint**
+### 🗺️ Maps
+- **Minimap**: round or square, 4 to 12 chunks across, north-up or turning smoothly with you. It only shows the surface (or, in the Nether, the floor at your height): no cave maps, mobs or items
+- **World map (M)** that remembers everywhere you explore: drag to move, scroll to zoom, right-click to add a waypoint, and see the **biome under your mouse**
+- **Colours from the blocks' real textures** (and your resource pack), with biome tints, hill shading and a darker map at night
+- **Imports your Xaero World Map**, so you can bring along what you've already explored
+- **Nearby players' faces** on both maps, and your own marker as an arrow, cross, plus or dot
+- **Portal Memory**: remembers which Nether portals you used and where they lead, and shows the matching Nether or Overworld spot under your mouse
+- **Trail**: a faint line of where you've walked this session
+
+### 📍 Waypoints and zoom
+- **Waypoints** with in-world markers and a list
+- Automatic **death waypoint** that counts down until your dropped items despawn
 - **Zoom** with smooth animation, scroll to zoom further, and a second zoom level
 
 ### 💬 Chat
@@ -51,11 +60,14 @@ Open the settings with **J**, from Mod Menu, or with the TwizKit button in Optio
 
 ### 🧭 Server helpers
 - **Find Item (H)**: TwizKit remembers what's in every chest, barrel, shulker box and your ender chest when you open them. Search for an item and a marker shows you which chest it's in
-- **Restart countdown**: spots restart warnings in chat and counts down on screen, so a restart never catches you mid-flight
+- **Restart countdown**: spots restart warnings in chat, boss bars and titles and counts down on screen, so a restart is less likely to catch you mid-flight
 - **Tabbed-out alerts**: while Minecraft is in the background, your taskbar flashes and Windows notifies you if you take damage, get low on health, are mentioned in chat or the server is about to restart
 
 ### 🔊 Sound
 - A **volume slider for every mob and world sound**, with search
+
+### 🎮 Controls
+- **Extra Keys**: give any action one or two more keys or mouse buttons
 
 ### 📸 Screenshots
 - F2 preview card, **copy to clipboard**, a gallery, a viewer and cropping
@@ -68,7 +80,9 @@ Open the settings with **J**, from Mod Menu, or with the TwizKit button in Optio
 
 ## Good to know
 
-- **Server rules:** some servers don't allow fullbright, removing darkness or look-at info. Check the rules of the server you play on and turn off anything that isn't allowed. TwizKit never automates gameplay.
+- **Server rules:** some servers don't allow minimaps, showing other players on a map, fullbright, removing darkness or look-at info. Check the rules of the server you play on and turn off anything that isn't allowed. TwizKit never automates gameplay.
+- **Players on the map:** only players the server already sends to your game are shown, but that can include ones behind walls. Turn it off with Map → Players.
+- **Using Xaero's maps too?** Turn one of them off or change the keys, as M and Z may clash.
 - **Text formatter:** it writes tags like `<gradient:#FF512F:#F9D423>text</gradient>`. These only work on servers that support that tag format (for example servers using Placeholder API or MiniMessage). Fancy letters work everywhere; Minecraft's fonts only show for others if the server allows the font tag.
 - **Mod Menu** is supported but not required.
 

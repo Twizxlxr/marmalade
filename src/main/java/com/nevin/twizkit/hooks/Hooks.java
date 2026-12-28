@@ -78,6 +78,7 @@ public final class Hooks {
 			Map.entry("LevelLoadingScreenMixin", "Calm joining screen"),
 			Map.entry("JoiningScreensMixin", "Calm message screens"),
 			Map.entry("ConnectScreenMixin", "Calm connecting screen"),
+			Map.entry("ServerHandoverMixin", "Separate maps for each server behind one address"),
 			Map.entry("ConnectScreenAccessor", "Test run only"),
 			Map.entry("MouseHandlerAccessor", "Test run only"),
 			Map.entry("JoinMultiplayerScreenMixin", "Live server status"),
@@ -91,13 +92,15 @@ public final class Hooks {
 	private static final Set<String> failedTicks = new LinkedHashSet<>();
 	private static final Set<String> reported = new LinkedHashSet<>();
 	private static int lastCount = -1;
+	private static final Map<String, String> BROKEN = HookGuard.broken();
 
 	private Hooks() {
 	}
 
 	/** False if this whole hook class failed to attach (accessors must not be used then). */
 	public static boolean isOk(String hookClass) {
-		return !HookGuard.broken().containsKey(hookClass);
+		// asked many times a frame: the tick's reportIfNeeded keeps this map up to date
+		return !BROKEN.containsKey(hookClass);
 	}
 
 	public static String label(String key) {
@@ -122,6 +125,10 @@ public final class Hooks {
 			return;
 		}
 		try {
+			if (TwizKit.PERF) {
+				com.nevin.twizkit.dev.PerfRunner.time(feature, tick);
+				return;
+			}
 			tick.run();
 		} catch (RuntimeException | LinkageError e) {
 			failedTicks.add(feature);

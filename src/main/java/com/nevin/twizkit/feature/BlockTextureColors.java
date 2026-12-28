@@ -52,6 +52,11 @@ public final class BlockTextureColors {
 		}
 	}
 
+	/** Different after a resource pack change. */
+	static int version() {
+		return ready() ? System.identityHashCode(Minecraft.getInstance().getModelManager().getBlockStateModelSet()) : 1;
+	}
+
 	public static Look look(BlockState state) {
 		if (!ready()) {
 			return NONE;

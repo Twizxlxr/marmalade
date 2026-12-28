@@ -7,7 +7,7 @@ Open the settings with **J** (or from Mod Menu, or the "TwizKit..." button in Op
 ## Features
 
 **Visuals**
-- Fullbright toggle that also works with shader packs
+- Fullbright toggle that also works with shader packs, and clears the haze that rain and snow put over everything
 - Remove the Warden's darkness effect
 - Fog controls: terrain, liquid (water, lava, powder snow) and blindness fog
 - FOV slider past 110
@@ -37,12 +37,15 @@ Open the settings with **J** (or from Mod Menu, or the "TwizKit..." button in Op
 - Full-screen world map (M) that remembers everywhere you explore: drag, zoom, right-click for a waypoint, and see the biome under your mouse
 - Colours from the blocks' real textures (and your resource pack) with biome tints, hill shading and see-through water, darker at night
 - Import your existing Xaero World Map data
+- Map Limit: stop the maps at a server's border (like 10k x 10k), set per server and dimension
+- Separate maps for servers that send you to a second server for spawn or minigames
 - Nearby players' faces on both maps (only players the server already shows you), and your own marker as an arrow, cross, plus or dot in any size
 - Portal Memory: remembers which Nether portals you used and where they lead, and shows the matching Nether or Overworld spot under your mouse
 - Trail: a faint line of where you've walked this session
 
 **World**
-- Waypoints with in-world markers, plus an automatic death waypoint that counts down until your dropped items despawn
+- Waypoints with in-world markers. The Chat button types a waypoint's coordinates into chat for you to send
+- Automatic death waypoint that counts down until your dropped items despawn, with a switch to hide death markers on each server you've joined
 - Look-at info: what block or mob you're looking at, with extra details
 - Zoom with smooth scrolling and a second zoom level
 
@@ -96,7 +99,7 @@ All keys can be changed under TwizKit in Controls.
 
 Requires Minecraft 26.4.1 or newer and Fabric Loader 0.20.1 or newer. Put the jar in your `mods` folder. Mod Menu is optional.
 
-Settings are saved in `config/twizkit.json`, waypoints in `config/twizkit-waypoints.json` and the explored map in `config/twizkit-map`.
+Settings are saved in `config/twizkit.json`, waypoints in `config/twizkit-waypoints.json`, map limits in `config/twizkit-map-limits.json` and the explored map in `config/twizkit-map`.
 
 ## Building
 
@@ -109,6 +112,8 @@ gradlew build
 The jar is in `build/libs`, named with the Minecraft version it was built for.
 
 `gradlew runAudit` starts a test game that checks every hook applies, runs the self-tests, builds a test world, takes screenshots of each feature to `run/screenshots/audit` and quits.
+
+`gradlew runPerf` measures how much time each part of the mod takes. It needs the test world, which `gradlew runTestWorld` builds.
 
 ## Updating to a new snapshot
 

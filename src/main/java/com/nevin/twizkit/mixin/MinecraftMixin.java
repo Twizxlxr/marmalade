@@ -18,7 +18,11 @@ public abstract class MinecraftMixin {
 	/** Save the explored map before leaving a world or closing the game. */
 	@Inject(method = "disconnect(Lnet/minecraft/client/gui/screens/Screen;ZZ)V", at = @At("HEAD"))
 	private void twizkit$saveMapOnLeave(CallbackInfo ci) {
-		com.nevin.twizkit.feature.MapStore.flush();
+		if (((Minecraft) (Object) this).isRunning()) {
+			com.nevin.twizkit.feature.MapStore.saveAll(); // finishes in the background
+		} else {
+			com.nevin.twizkit.feature.MapStore.flush();
+		}
 	}
 
 	@Inject(method = "stop", at = @At("HEAD"))

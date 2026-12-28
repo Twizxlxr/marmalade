@@ -29,6 +29,8 @@ public final class SlotLock {
 	public static final Identifier ICON = Identifier.fromNamespaceAndPath(TwizKit.ID, "hud/lock");
 	public static final int OFFHAND = 40;
 	private static long lastMessage;
+	private static String contextIp;
+	private static String contextName;
 
 	private SlotLock() {
 	}
@@ -41,7 +43,13 @@ public final class SlotLock {
 	public static String context() {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.getCurrentServer() != null) {
-			return "server:" + mc.getCurrentServer().ip.toLowerCase(java.util.Locale.ROOT);
+			// asked many times a frame, so only worked out again for another address
+			String ip = mc.getCurrentServer().ip;
+			if (!ip.equals(contextIp)) {
+				contextIp = ip;
+				contextName = "server:" + ip.toLowerCase(java.util.Locale.ROOT);
+			}
+			return contextName;
 		}
 		if (mc.getSingleplayerServer() != null) {
 			return "world:" + mc.getSingleplayerServer().getWorldData().getLevelName();

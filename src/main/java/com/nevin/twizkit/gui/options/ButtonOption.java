@@ -4,12 +4,20 @@ package com.nevin.twizkit.gui.options;
 public class ButtonOption extends Option<Void> {
 	public final String buttonText;
 	public final Runnable action;
+	/** Asks "Really?" first, for buttons that wipe something. */
+	public boolean confirm;
 
 	public ButtonOption(String name, String description, String buttonText, Runnable action) {
 		super(name, description, c -> null, (c, v) -> {
 		});
 		this.buttonText = buttonText;
 		this.action = action;
+	}
+
+	/** Makes the button ask before it acts. */
+	public ButtonOption confirmed() {
+		confirm = true;
+		return this;
 	}
 
 	@Override

@@ -1,5 +1,6 @@
 package com.nevin.twizkit.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.nevin.twizkit.feature.CalmLoading;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -10,7 +11,9 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Startup and resource pack reloads: a calm dark screen with a thin bar instead of the Mojang logo. */
@@ -35,6 +38,26 @@ public abstract class LoadingOverlayMixin {
 	@Shadow
 	private float fadeInAnim() {
 		throw new AssertionError();
+	}
+
+	/**
+	 * The game keeps this screen up for two seconds after everything has loaded, just to fade it out. The calm
+	 * screen fades in a third of a second instead, so you're in the menu (or back in the game) sooner.
+	 */
+	@ModifyReturnValue(method = "fadeOutAnim", at = @At("RETURN"))
+	private float twizkit$quickFadeOut(float progress) {
+		return progress > 0 && CalmLoading.startup() ? progress * 6 : progress;
+	}
+
+	@ModifyReturnValue(method = "fadeInAnim", at = @At("RETURN"))
+	private float twizkit$quickFadeIn(float progress) {
+		return progress > 0 && CalmLoading.startup() ? progress * 3 : progress;
+	}
+
+	/** Reloads (resource packs, joining a server with one) also wait at least a second before they may finish. */
+	@ModifyConstant(method = "isReadyToFadeOut", constant = @Constant(longValue = 1000L))
+	private long twizkit$noMinimum(long millis) {
+		return CalmLoading.startup() ? 170 : millis;
 	}
 
 	@Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)

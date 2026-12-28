@@ -56,6 +56,13 @@ public final class Trail {
 		}
 	}
 
+	/** Measuring runs: walk a made-up path. */
+	public static void testFill(Minecraft mc, java.util.List<double[]> path) {
+		Deque<double[]> points = TRAILS.computeIfAbsent(Waypoints.currentDimension(mc), k -> new ArrayDeque<>());
+		points.clear();
+		points.addAll(path);
+	}
+
 	/** This dimension's trail, oldest first; a NaN point marks a break. */
 	public static Iterable<double[]> here(Minecraft mc) {
 		if (!enabled() || mc.level == null) {

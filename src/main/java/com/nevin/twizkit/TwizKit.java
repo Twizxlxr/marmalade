@@ -21,9 +21,16 @@ public class TwizKit implements ClientModInitializer {
 		LOGGER.info("Loaded");
 	}
 
-	/** Runs at the end of every client tick (from MinecraftMixin). */
+	/** The test tools (dev package) are left out of the jar, so this is only true when run from the project. */
+	private static final boolean TESTS = TwizKit.class.getResource("dev/AuditRunner.class") != null;
 
-	public static void onEndTick(Minecraft mc) {
+	/** Measuring run ("gradlew runPerf"): every part is timed. */
+	public static final boolean PERF = TESTS && System.getProperty("twizkit.perf") != null;
+
+	private static void testTick(Minecraft mc) {
+		if (PERF) {
+			com.nevin.twizkit.dev.PerfRunner.tick(mc);
+		}
 		if (System.getProperty("twizkit.audit") != null) {
 			com.nevin.twizkit.dev.AuditRunner.tick(mc);
 		}
@@ -32,6 +39,14 @@ public class TwizKit implements ClientModInitializer {
 		}
 		if (System.getProperty("twizkit.testworld") != null) {
 			com.nevin.twizkit.dev.TestWorldBuilder.tick(mc);
+		}
+	}
+
+	/** Runs at the end of every client tick (from MinecraftMixin). */
+
+	public static void onEndTick(Minecraft mc) {
+		if (TESTS) {
+			testTick(mc);
 		}
 		while (Keybinds.FULLBRIGHT.consumeClick()) {
 			Fullbright.toggle(mc);

@@ -89,7 +89,7 @@ public final class PortalMemory {
 
 	/** Portals remembered for this server or world. */
 	public static List<Portal> here() {
-		return data().computeIfAbsent(SlotLock.context(), k -> new ArrayList<>());
+		return data().computeIfAbsent(Place.context(), k -> new ArrayList<>());
 	}
 
 	public static void tick(Minecraft mc) {

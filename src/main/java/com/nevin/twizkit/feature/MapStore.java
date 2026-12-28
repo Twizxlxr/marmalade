@@ -87,6 +87,11 @@ public final class MapStore {
 	private MapStore() {
 	}
 
+	/** Runs file work after everything already waiting; closing the game waits for it. */
+	static void inBackground(Runnable work) {
+		IO.execute(work);
+	}
+
 	private static long key(int rx, int rz) {
 		return ((long) rx << 32) | (rz & 0xFFFFFFFFL);
 	}
@@ -109,7 +114,8 @@ public final class MapStore {
 		if (next == null ? folder == null : next.equals(folder)) {
 			return;
 		}
-		flush();
+		// no waiting for the files: anything read back later is read after these are written
+		saveAll();
 		Minecraft mc = Minecraft.getInstance();
 		for (Region region : regions.values()) {
 			release(mc, region);
@@ -177,8 +183,11 @@ public final class MapStore {
 					image.setPixel(x, z, pixels[z * REGION + x]);
 				}
 			}
+			// to a spare file first, so a picture is never left half written
 			Files.createDirectories(path.getParent());
-			image.writeToFile(path);
+			Path temp = path.resolveSibling(path.getFileName() + ".tmp");
+			image.writeToFile(temp);
+			Files.move(temp, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 		} catch (Exception e) {
 			TwizKit.LOGGER.warn("Could not save map region {}", path, e);
 		}
@@ -233,13 +242,16 @@ public final class MapStore {
 
 	/** Every tick: save now and then, and drop regions nobody has looked at for a while. */
 	public static void tick(Minecraft mc) {
-		String context = mc.level == null ? null : SlotLock.context();
+		String context = mc.level == null ? null : Place.context();
 		String dimension = mc.level == null ? null : Waypoints.currentDimension(mc);
 		use(context, dimension);
 		long now = System.currentTimeMillis();
 		if (now - lastSave > SAVE_EVERY_MS) {
 			lastSave = now;
 			saveAll();
+		}
+		if (regions.size() <= MAX_LOADED) {
+			return;
 		}
 		List<Region> full = new ArrayList<>();
 		for (Region region : regions.values()) {
@@ -275,6 +287,11 @@ public final class MapStore {
 				regions.remove(key(region.rx, region.rz));
 			}
 		}
+	}
+
+	/** Measuring runs: everything loaded needs saving again. */
+	public static void testDirty() {
+		regions.values().forEach(region -> region.dirty = region.pixels != null);
 	}
 
 	private static void saveRegion(Region region) {
@@ -349,20 +366,27 @@ public final class MapStore {
 			if (x1 > x0 && z1 > z0) {
 				ByteBuffer buf = upload;
 				buf.clear();
+				int at = 0;
 				for (int z = z0; z < z1; z++) {
 					int row = z * REGION;
-					for (int x = x0; x < x1; x++) {
-						int argb = pixels[row + x];
-						buf.put((byte) (argb >> 16)).put((byte) (argb >> 8)).put((byte) argb).put((byte) (argb >>> 24));
+					for (int x = x0; x < x1; x++, at += 4) {
+						buf.putInt(at, rgba(pixels[row + x]));
 					}
 				}
-				buf.flip();
+				buf.limit(at);
 				RenderSystem.getDevice().createCommandEncoder().writeToTexture(region.texture.texture(), buf, 0, 0, x0, z0, x1 - x0, z1 - z0);
 			}
 			region.uploadedOnce = true;
 		}
 		return region.uploadedOnce ? region.textureId : null;
 	}
+
+	/** A colour as the four bytes a texture wants (red, green, blue, alpha), for a buffer in the computer's own byte order. */
+	static int rgba(int argb) {
+		return LITTLE_ENDIAN ? argb & 0xFF00FF00 | argb >>> 16 & 0xFF | (argb & 0xFF) << 16 : Integer.rotateLeft(argb, 8);
+	}
+
+	private static final boolean LITTLE_ENDIAN = java.nio.ByteOrder.nativeOrder() == java.nio.ByteOrder.LITTLE_ENDIAN;
 
 	private static void releaseFull(Minecraft mc, Region region) {
 		if (region.texture != null) {
@@ -408,13 +432,20 @@ public final class MapStore {
 			return;
 		}
 		Path path = file(folderFor(context, dimension), rx, rz);
-		int[] pixels = read(path);
-		for (int i = 0; i < pixels.length; i++) {
-			if (pixels[i] == 0 || (replace != null && replace[i] && imported[i] != 0)) {
-				pixels[i] = imported[i];
-			}
+		// on the file thread, after any save of the same region that's still waiting
+		try {
+			IO.submit(() -> {
+				int[] pixels = read(path);
+				for (int i = 0; i < pixels.length; i++) {
+					if (pixels[i] == 0 || (replace != null && replace[i] && imported[i] != 0)) {
+						pixels[i] = imported[i];
+					}
+				}
+				write(path, pixels);
+			}).get();
+		} catch (Exception e) {
+			TwizKit.LOGGER.warn("Could not add to map region {}", path, e);
 		}
-		write(path, pixels);
 	}
 
 	/** For zoomed-out views: the region, loading the full pixels only if there's no small copy yet. */
@@ -482,7 +513,7 @@ public final class MapStore {
 		ByteBuffer buf = MemoryUtil.memAlloc(size * size * 4);
 		try {
 			for (int argb : argbPixels) {
-				buf.put((byte) (argb >> 16)).put((byte) (argb >> 8)).put((byte) argb).put((byte) (argb >>> 24));
+				buf.putInt(rgba(argb));
 			}
 			buf.flip();
 			RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.texture(), buf, 0, 0, 0, 0, size, size);

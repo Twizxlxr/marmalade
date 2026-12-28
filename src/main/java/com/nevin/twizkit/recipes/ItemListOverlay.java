@@ -62,10 +62,10 @@ public final class ItemListOverlay {
 	}
 
 	private static void ensureItems(Minecraft mc) {
-		if (builtFor == mc.level) {
+		if (builtFor == mc.player.connection) {
 			return;
 		}
-		builtFor = mc.level;
+		builtFor = mc.player.connection;
 		boolean op = mc.player.canUseGameMasterBlocks() && mc.options.operatorItemsTab().get();
 		CreativeModeTabs.tryRebuildTabContents(mc.player.connection.enabledFeatures(), op, mc.level.registryAccess());
 		all = new ArrayList<>(CreativeModeTabs.searchTab().getDisplayItems());

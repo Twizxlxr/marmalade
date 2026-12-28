@@ -102,10 +102,13 @@ public class WaypointEditScreen extends Screen {
 		button(g, "Save", lx + W - 110, ty + H - 26, 48, mx, my);
 		button(g, "Cancel", lx + W - 58, ty + H - 26, 48, mx, my);
 		if (!isNew) {
-			button(g, "Delete", lx + 10, ty + H - 26, 48, mx, my);
+			button(g, confirm.asking(waypoint) ? Confirm.LABEL : "Delete", lx + 10, ty + H - 26, 48, mx, my);
+			button(g, "Chat", lx + 62, ty + H - 26, 48, mx, my);
 		}
 		super.extractRenderState(g);
 	}
+
+	private final Confirm confirm = new Confirm();
 
 	private int swatchX(int i) {
 		return left() + 56 + (i % 8) * 20;
@@ -117,7 +120,7 @@ public class WaypointEditScreen extends Screen {
 
 	private void button(GuiGraphicsExtractor g, String label, int bx, int by, int bw, int mx, int my) {
 		boolean over = mx >= bx && mx < bx + bw && my >= by && my < by + 16;
-		g.fill(bx, by, bx + bw, by + 16, over ? 0xC0404040 : 0xA0202020);
+		g.fill(bx, by, bx + bw, by + 16, label.equals(Confirm.LABEL) ? 0xC0A03030 : over ? 0xC0404040 : 0xA0202020);
 		g.centeredText(font, label, bx + bw / 2, by + 4, 0xFFFFFFFF);
 	}
 
@@ -147,10 +150,19 @@ public class WaypointEditScreen extends Screen {
 				onClose();
 				return true;
 			}
+			if (!isNew && inside(mx, my, left() + 62, by, 48, 16)) {
+				// keep any changes, then share
+				if (save()) {
+					Waypoints.share(minecraft, waypoint);
+				}
+				return true;
+			}
 			if (!isNew && inside(mx, my, left() + 10, by, 48, 16)) {
 				click();
-				Waypoints.remove(waypoint);
-				onClose();
+				if (confirm.click(waypoint)) {
+					Waypoints.remove(waypoint);
+					onClose();
+				}
 				return true;
 			}
 		}
@@ -161,7 +173,7 @@ public class WaypointEditScreen extends Screen {
 		this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
 	}
 
-	private void save() {
+	private boolean save() {
 		int nx;
 		int ny;
 		int nz;
@@ -171,7 +183,7 @@ public class WaypointEditScreen extends Screen {
 			nz = Integer.parseInt(z.getValue().trim());
 		} catch (NumberFormatException e) {
 			error = "Coordinates must be whole numbers";
-			return;
+			return false;
 		}
 		waypoint.name = name.getValue().isBlank() ? "Waypoint" : name.getValue().trim();
 		waypoint.symbol = symbol.getValue().trim();
@@ -186,6 +198,7 @@ public class WaypointEditScreen extends Screen {
 		}
 		click();
 		onClose();
+		return true;
 	}
 
 	@Override

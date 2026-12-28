@@ -35,7 +35,8 @@ public final class DurabilityWatch {
 	private static final int OFFHAND_SLOT = 40;
 
 	/** Last seen stack per watched slot, to notice when one drops below the warning line. */
-	private static final Map<String, ItemStack> LAST = new HashMap<>();
+	private static final net.minecraft.world.item.Item[] LAST = new net.minecraft.world.item.Item[14];
+	private static final int[] LAST_DAMAGE = new int[14];
 	private static long lastMessage;
 
 	private DurabilityWatch() {
@@ -63,24 +64,23 @@ public final class DurabilityWatch {
 	public static void tick(Minecraft mc) {
 		LocalPlayer player = mc.player;
 		if (player == null) {
-			LAST.clear();
+			java.util.Arrays.fill(LAST, null);
 			return;
 		}
 		ModConfig config = ConfigManager.get();
 		boolean sound = false;
-		for (EquipmentSlot slot : ARMOR) {
-			ItemStack now = player.getItemBySlot(slot);
-			if (crossedIntoWarning("armor." + slot.getName(), now, config.armorHud.warnBelowDurability, config.armorHud.warnBelowPercent)) {
+		for (int i = 0; i < ARMOR.length; i++) {
+			if (crossedIntoWarning(10 + i, player.getItemBySlot(ARMOR[i]), config.armorHud.warnBelowDurability, config.armorHud.warnBelowPercent)) {
 				sound |= config.armorHud.enabled && config.armorHud.breakSound;
 			}
 		}
 		ModConfig.Durability d = config.durability;
 		for (int i = 0; i < 9; i++) {
-			if (crossedIntoWarning("hotbar." + i, player.getInventory().getItem(i), d.warnBelowDurability, d.warnBelowPercent)) {
+			if (crossedIntoWarning(i, player.getInventory().getItem(i), d.warnBelowDurability, d.warnBelowPercent)) {
 				sound |= d.warningEnabled && d.warningSound;
 			}
 		}
-		if (crossedIntoWarning("offhand", player.getInventory().getItem(OFFHAND_SLOT), d.warnBelowDurability, d.warnBelowPercent)) {
+		if (crossedIntoWarning(9, player.getInventory().getItem(OFFHAND_SLOT), d.warnBelowDurability, d.warnBelowPercent)) {
 			sound |= d.warningEnabled && d.warningSound;
 		}
 		if (sound) {
@@ -89,10 +89,13 @@ public final class DurabilityWatch {
 	}
 
 	/** True when the same item in a slot just lost durability and is now at or below the warning line. */
-	private static boolean crossedIntoWarning(String key, ItemStack now, int belowDurability, int belowPercent) {
-		ItemStack before = LAST.put(key, now.copy());
-		return before != null && ItemStack.isSameItem(before, now)
-				&& now.getDamageValue() > before.getDamageValue()
+	private static boolean crossedIntoWarning(int watched, ItemStack now, int belowDurability, int belowPercent) {
+		var before = LAST[watched];
+		int damageBefore = LAST_DAMAGE[watched];
+		LAST[watched] = now.getItem();
+		LAST_DAMAGE[watched] = now.getDamageValue();
+		return before != null && before == now.getItem()
+				&& now.getDamageValue() > damageBefore
 				&& isLow(now, belowDurability, belowPercent);
 	}
 

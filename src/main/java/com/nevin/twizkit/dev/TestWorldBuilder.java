@@ -43,11 +43,22 @@ public final class TestWorldBuilder {
 	private static int checkPhase;
 	private static BlockPos checkHome = BlockPos.ZERO;
 
-	private static void shot(Minecraft mc, String name) {
+	static void shot(Minecraft mc, String name) {
 		File folder = new File(mc.gameDirectory, "screenshots/testworld");
 		folder.mkdirs();
 		net.minecraft.client.Screenshot.grab(folder, name + ".png", mc.gameRenderer.mainRenderTarget(), 1, message -> {
 		});
+	}
+
+	private static void limitTest(Minecraft mc) {
+		var l = new com.nevin.twizkit.feature.MapLimit.Limit(10000, 10000, 0, 0);
+		com.nevin.twizkit.feature.MapLimit.set(mc, l);
+		boolean ok = l.equals(com.nevin.twizkit.feature.MapLimit.here(mc)) && l.minX() == -5000 && l.maxZ() == 5000
+				&& Integer.valueOf(10000).equals(com.nevin.twizkit.feature.MapLimit.number("10k")) && Integer.valueOf(10000).equals(com.nevin.twizkit.feature.MapLimit.number("10,000"))
+				&& Integer.valueOf(-1500).equals(com.nevin.twizkit.feature.MapLimit.number("-1.5k")) && com.nevin.twizkit.feature.MapLimit.number("abc") == null
+				&& com.nevin.twizkit.feature.MapLimit.number("") == null && com.nevin.twizkit.feature.MapLimit.number("99999999999") == null;
+		var border = com.nevin.twizkit.feature.MapLimit.serverBorder(mc);
+		TwizKit.LOGGER.info("SELFTEST map limit: server border {} -> {}", border, ok && border != null && border.sizeX() == 320 ? "PASS" : "FAIL");
 	}
 
 	public static void tick(Minecraft mc) {
@@ -99,7 +110,8 @@ public final class TestWorldBuilder {
 						mc.player.respawn();
 						mc.gui.setScreen(null);
 					}
-					if (mc.level == null || mc.player == null || (mc.gui.screen() != null && !(mc.gui.screen() instanceof com.nevin.twizkit.gui.WorldMapScreen))) {
+					if (mc.level == null || mc.player == null || (mc.gui.screen() != null && !(mc.gui.screen() instanceof com.nevin.twizkit.gui.WorldMapScreen)
+							&& !(mc.gui.screen() instanceof com.nevin.twizkit.gui.MapLimitScreen))) {
 						stageStart = ticks;
 						break;
 					}
@@ -143,7 +155,25 @@ public final class TestWorldBuilder {
 							shot(mc, "check_portal_map");
 							mc.gui.setScreen(null);
 						}
-						if (t == 70) {
+						if (t == 62) {
+							limitTest(mc);
+							com.nevin.twizkit.feature.MapLimit.set(mc, new com.nevin.twizkit.feature.MapLimit.Limit(300, 200, -100, -60));
+						} else if (t == 66) {
+							shot(mc, "check_limit_minimap");
+							var map = new com.nevin.twizkit.gui.WorldMapScreen(null);
+							mc.gui.setScreen(map);
+							for (int k = 0; k < 9; k++) {
+								map.mouseScrolled(map.width / 2.0, map.height / 2.0, 0, -1);
+							}
+						} else if (t == 72) {
+							shot(mc, "check_limit_map");
+							mc.gui.setScreen(new com.nevin.twizkit.gui.MapLimitScreen(null));
+						} else if (t == 76) {
+							shot(mc, "check_limit_screen");
+							mc.gui.setScreen(null);
+							com.nevin.twizkit.feature.MapLimit.set(mc, null);
+						}
+						if (t == 80) {
 							mc.player.connection.sendCommand("gamemode survival");
 							TwizKit.LOGGER.info("TESTWORLD CHECK DONE");
 							mc.stop();
@@ -233,6 +263,30 @@ public final class TestWorldBuilder {
 					} else if (t == 280) {
 						shot(mc, "check_night");
 						TwizKit.LOGGER.info("TESTWORLD night map tint {}", Integer.toHexString(com.nevin.twizkit.feature.Minimap.dayNightTint(mc)));
+						// a storm at sunset with fullbright and terrain fog on: the fog must not tint what's near
+						com.nevin.twizkit.config.ConfigManager.get().fog.atmospheric = true;
+						if (!com.nevin.twizkit.feature.Fullbright.isOn()) {
+							com.nevin.twizkit.feature.Fullbright.toggle(mc);
+						}
+						mc.player.connection.sendCommand("time set 12700");
+						mc.player.connection.sendCommand("weather rain");
+						mc.player.connection.sendCommand("gamemode spectator");
+						mc.player.connection.sendCommand("tp @s ~ ~30 ~ 90 15");
+					} else if (t == 460) {
+						shot(mc, "check_sunset_storm_west");
+						mc.player.connection.sendCommand("tp @s ~ ~ ~ -90 15");
+					} else if (t == 480) {
+						shot(mc, "check_sunset_storm_east");
+						mc.player.connection.sendCommand("tp @s ~ ~ ~ 90 15");
+						mc.player.connection.sendCommand("time set midnight");
+					} else if (t == 500) {
+						shot(mc, "check_midnight_storm");
+						com.nevin.twizkit.feature.Fullbright.toggle(mc);
+						mc.player.connection.sendCommand("time set 12700");
+					} else if (t == 520) {
+						shot(mc, "check_sunset_storm_fullbright_off");
+						com.nevin.twizkit.config.ConfigManager.get().fog.atmospheric = false;
+						mc.player.connection.sendCommand("weather clear");
 						mc.player.connection.sendCommand("time set day");
 						checkHome = spawn;
 						// a portal next to spawn, and step into it

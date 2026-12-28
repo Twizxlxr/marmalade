@@ -122,7 +122,7 @@ public final class XaeroImport {
 	/** Imported before, with the old colours: importing again redoes the parts not visited since. */
 	public static boolean recolour() {
 		Minecraft mc = Minecraft.getInstance();
-		return mc.level != null && Files.exists(MapStore.folderFor(SlotLock.context(), Waypoints.currentDimension(mc)).resolve(OLD_MARKER));
+		return mc.level != null && Files.exists(MapStore.folderFor(Place.context(), Waypoints.currentDimension(mc)).resolve(OLD_MARKER));
 	}
 
 	/** Is there Xaero map data here that hasn't been imported yet? */
@@ -131,7 +131,7 @@ public final class XaeroImport {
 		if (running || mc.level == null || Minimap.roofed(mc.level)) {
 			return running;
 		}
-		String context = SlotLock.context();
+		String context = Place.context();
 		String dimension = Waypoints.currentDimension(mc);
 		Path folder = regionFolder(context, dimension);
 		return folder != null && !Files.exists(MapStore.folderFor(context, dimension).resolve(DONE_MARKER));
@@ -142,7 +142,7 @@ public final class XaeroImport {
 		if (running || mc.level == null) {
 			return;
 		}
-		String context = SlotLock.context();
+		String context = Place.context();
 		String dimension = Waypoints.currentDimension(mc);
 		Path source = regionFolder(context, dimension);
 		if (source == null) {

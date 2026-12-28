@@ -23,8 +23,12 @@ final class LateCheck implements IExtension {
 
 	/** Checks finished classes that were changed at least this long ago. */
 	static void flush(long minAgeNanos) {
-		List<Ready> due = new ArrayList<>();
+		List<Ready> due;
 		synchronized (READY) {
+			if (READY.isEmpty()) {
+				return;
+			}
+			due = new ArrayList<>();
 			long now = System.nanoTime();
 			READY.removeIf(ready -> {
 				if (now - ready.time() >= minAgeNanos) {

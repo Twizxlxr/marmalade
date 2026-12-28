@@ -377,6 +377,8 @@ public class ModConfig {
 		public transient int maxDistance = 0;
 		public transient int scalePercent = 100;
 		public boolean deathWaypoints = true;
+		/** Every server you've joined (as in SlotLock.context()), latest last: whether death markers show there. */
+		public Map<String, Boolean> deathMarkers = new LinkedHashMap<>();
 		public transient int deathsToKeep = 3;
 		public transient boolean deathChatMessage = true;
 	}

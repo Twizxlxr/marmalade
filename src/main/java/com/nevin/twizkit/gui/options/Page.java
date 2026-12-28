@@ -16,7 +16,10 @@ public class Page {
 	}
 
 	public Page group(String title, Option<?>... options) {
-		groups.add(new Group(title, List.of(options)));
+		// a list that can be empty (servers you've joined) leaves no lone title behind
+		if (options.length > 0) {
+			groups.add(new Group(title, List.of(options)));
+		}
 		return this;
 	}
 

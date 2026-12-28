@@ -39,6 +39,91 @@ public final class ScreenSelfTest {
 		}
 	}
 
+	/** In a world: death markers can be turned off for one server, and that's remembered. */
+	public static void deathMarkers() {
+		String world = com.nevin.twizkit.feature.SlotLock.context();
+		String a = "server:a.example.net", b = "server:b.example.net";
+		var servers = com.nevin.twizkit.config.ConfigManager.get().waypoints.deathMarkers;
+		var before = new java.util.LinkedHashMap<>(servers);
+		var death = new com.nevin.twizkit.feature.Waypoints.Waypoint();
+		death.death = true;
+		var normal = new com.nevin.twizkit.feature.Waypoints.Waypoint();
+		// the button in the waypoint list
+		var list = new WaypointListScreen(null);
+		list.init(480, 270);
+		var button = new MouseButtonEvent(240, 250, new MouseButtonInfo(LEFT, 0));
+		boolean first = com.nevin.twizkit.feature.Waypoints.shown(death);
+		list.mouseClicked(button, false);
+		boolean hidden = !com.nevin.twizkit.feature.Waypoints.shown(death) && com.nevin.twizkit.feature.Waypoints.shown(normal);
+		list.mouseClicked(button, false);
+		boolean back = com.nevin.twizkit.feature.Waypoints.shown(death);
+		// two servers: turn one off, join the other, come back
+		com.nevin.twizkit.feature.Waypoints.remember(a);
+		servers.put(a, false);
+		com.nevin.twizkit.feature.Waypoints.remember(b);
+		com.nevin.twizkit.feature.Waypoints.remember(a);
+		var saved = com.nevin.twizkit.config.ConfigManager.copy(com.nevin.twizkit.config.ConfigManager.get());
+		boolean kept = !com.nevin.twizkit.feature.Waypoints.deathMarkers(saved, a) && com.nevin.twizkit.feature.Waypoints.deathMarkers(saved, b)
+				&& com.nevin.twizkit.feature.Waypoints.deathMarkers(saved, world);
+		boolean latestLast = java.util.List.copyOf(saved.waypoints.deathMarkers.keySet()).getLast().equals(a);
+		// the switch in the settings changes only its own server
+		boolean switched = false;
+		for (var option : Pages.allOptions(Pages.build(null))) {
+			if (option.name.equals("a.example.net") && option instanceof com.nevin.twizkit.gui.options.BoolOption o) {
+				o.toggle(saved);
+				switched = com.nevin.twizkit.feature.Waypoints.deathMarkers(saved, a) && !com.nevin.twizkit.feature.Waypoints.deathMarkers(com.nevin.twizkit.config.ConfigManager.get(), a);
+			}
+		}
+		servers.clear();
+		servers.putAll(before);
+		TwizKit.LOGGER.info("SELFTEST death markers by server: shown={} hidden={} back={} kept={} latest={} setting={} -> {}", first, hidden, back, kept, latestLast, switched,
+				first && hidden && back && kept && latestLast && switched ? "PASS" : "FAIL");
+	}
+
+	/** In a world: the buttons that wipe something only act on a second click. */
+	public static void confirms() throws InterruptedException {
+		var mc = net.minecraft.client.Minecraft.getInstance();
+		var left = new MouseButtonInfo(LEFT, 0);
+		var w = com.nevin.twizkit.feature.Waypoints.create(mc);
+		com.nevin.twizkit.feature.Waypoints.add(w);
+		var here = com.nevin.twizkit.feature.Waypoints.here();
+		int others = here.size() - 1;
+		// the list: the newest waypoint is where you stand, so it's the first row
+		var list = new WaypointListScreen(null);
+		list.init(480, 270);
+		var cross = new MouseButtonEvent((480 + 348) / 2.0 - 14, 34 + 8, left);
+		list.mouseClicked(cross, false);
+		boolean asked = here.size() == others + 1;
+		list.mouseClicked(cross, true);
+		boolean notDouble = here.size() == others + 1;
+		Thread.sleep(Confirm.TOO_SOON_MS + 30);
+		list.mouseClicked(cross, false);
+		boolean removed = here.size() == others && !here.contains(w);
+		// the edit screen
+		com.nevin.twizkit.feature.Waypoints.add(w);
+		var edit = new WaypointEditScreen(null, w, false);
+		edit.init(480, 270);
+		var delete = new MouseButtonEvent((480 - 240) / 2.0 + 20, (270 - 176) / 2.0 + 176 - 20, left);
+		edit.mouseClicked(delete, false);
+		boolean editAsked = here.contains(w);
+		Thread.sleep(Confirm.TOO_SOON_MS + 30);
+		edit.mouseClicked(delete, false);
+		boolean editRemoved = !here.contains(w);
+		// the settings buttons that wipe something
+		int asking = 0;
+		for (var page : Pages.build(null)) {
+			for (var group : page.groups) {
+				for (var option : group.options()) {
+					if (option instanceof com.nevin.twizkit.gui.options.ButtonOption b && b.confirm) {
+						asking++;
+					}
+				}
+			}
+		}
+		TwizKit.LOGGER.info("SELFTEST confirm: list asked={} ignoredDouble={} removed={}, edit asked={} removed={}, settings buttons={} -> {}", asked, notDouble, removed,
+				editAsked, editRemoved, asking, asked && notDouble && removed && editAsked && editRemoved && asking == 4 ? "PASS" : "FAIL");
+	}
+
 	private static void fullbright() throws java.io.IOException {
 		var mc = net.minecraft.client.Minecraft.getInstance();
 		double real = mc.options.gamma().get();

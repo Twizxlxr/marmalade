@@ -27,7 +27,20 @@ public final class LookAtElement extends HudElement {
 		super("look_at", "Look-at Info");
 	}
 
+	private static LookAtInfo.@org.jspecify.annotations.Nullable Info frameInfo;
+	private static int frameOf = -1;
+	private static LookAtInfo.@org.jspecify.annotations.Nullable Info measured;
+	private static int textWidth;
+
 	private static LookAtInfo.Info info(Minecraft mc, boolean preview) {
+		if (!preview) {
+			// asked six times a frame
+			if (frameOf != HudElements.frame) {
+				frameOf = HudElements.frame;
+				frameInfo = LookAtInfo.current(mc);
+			}
+			return frameInfo;
+		}
 		LookAtInfo.Info info = LookAtInfo.current(mc);
 		return info == null && preview ? LookAtInfo.sample() : info;
 	}
@@ -64,12 +77,16 @@ public final class LookAtElement extends HudElement {
 		if (info == null) {
 			return 0;
 		}
-		int text = mc.font.width(info.title());
-		for (LookAtInfo.Line line : info.lines()) {
-			text = Math.max(text, lineWidth(mc.font, line));
+		if (info != measured) {
+			int text = mc.font.width(info.title());
+			for (LookAtInfo.Line line : info.lines()) {
+				text = Math.max(text, lineWidth(mc.font, line));
+			}
+			textWidth = text;
+			measured = info;
 		}
 		int icon = info.icon().isEmpty() ? 0 : ICON + PAD;
-		return PAD + icon + text + PAD;
+		return PAD + icon + textWidth + PAD;
 	}
 
 	@Override

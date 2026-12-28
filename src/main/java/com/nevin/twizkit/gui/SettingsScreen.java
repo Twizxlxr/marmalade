@@ -393,13 +393,17 @@ public class SettingsScreen extends Screen {
 			g.outline(right - 30, y + 3, 30, ROW_H - 7, TEXT_DIM);
 			g.text(font, hex, right - 36 - font.width(hex), y + 5, TEXT_DIM, false);
 		} else if (option instanceof ButtonOption button) {
-			int bw = font.width(button.buttonText) + 12;
+			boolean sure = confirm.asking(button);
+			String label = sure ? Confirm.LABEL : button.buttonText;
+			int bw = font.width(label) + 12;
 			int bx = right - bw;
 			boolean over = hovered && mx >= bx;
-			g.fill(bx, y + 2, right, y + ROW_H - 3, over ? 0x60FFFFFF : 0x30FFFFFF);
-			g.text(font, button.buttonText, bx + 6, y + 5, TEXT, false);
+			g.fill(bx, y + 2, right, y + ROW_H - 3, sure ? 0xC0A03030 : over ? 0x60FFFFFF : 0x30FFFFFF);
+			g.text(font, label, bx + 6, y + 5, TEXT, false);
 		}
 	}
+
+	private final Confirm confirm = new Confirm();
 
 	private void drawDescription(GuiGraphicsExtractor g, Option<?> option, int mx, int my) {
 		int w = descW > 0 ? descW : 180;
@@ -548,6 +552,9 @@ public class SettingsScreen extends Screen {
 			}
 		} else if (option instanceof ButtonOption b && left) {
 			click();
+			if (b.confirm && !confirm.click(b)) {
+				return true;
+			}
 			if (hasChanges()) {
 				ConfigManager.apply(edited);
 			}

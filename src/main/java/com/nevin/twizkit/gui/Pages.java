@@ -113,16 +113,19 @@ public final class Pages {
 								new BoolOption("World Map", "Remembers everywhere you explore, for the full-screen map (M). It can also import your Xaero World Map.",
 										c -> c.minimap.worldMap, (c, v) -> c.minimap.worldMap = v),
 								new ButtonOption("Open World Map", "Drag to move, scroll to zoom, right-click to add a waypoint. Key: M.",
-										"Open", () -> mc.gui.setScreen(new WorldMapScreen(screen)))),
+										"Open", () -> mc.gui.setScreen(new WorldMapScreen(screen))),
+								new ButtonOption("Map Limit", "Stop the maps at a server's border, like 10000 x 10000. Set per server and dimension; what you've explored outside it is hidden, not deleted.",
+										"Set Limit", () -> mc.gui.setScreen(new MapLimitScreen(screen)))),
 
 				new Page("Waypoints", true)
 						.group(null,
-								new ButtonOption("Waypoint List", "All waypoints for this server or world. Keys: B to add, U for the list.",
+								new ButtonOption("Waypoint List", "All waypoints for this server or world. The Chat button types one's coordinates into chat for you to send. Keys: B to add, U for the list.",
 										"Open List", () -> mc.gui.setScreen(new WaypointListScreen(screen))),
 								new BoolOption("Show Waypoints", "Draw waypoints over the world, visible through walls.",
 										c -> c.waypoints.enabled, (c, v) -> c.waypoints.enabled = v),
 								new BoolOption("Death Waypoint", "Marks where you die, puts the coordinates in chat, and counts down until your dropped items despawn.",
-										c -> c.waypoints.deathWaypoints, (c, v) -> c.waypoints.deathWaypoints = v)),
+										c -> c.waypoints.deathWaypoints, (c, v) -> c.waypoints.deathWaypoints = v))
+						.group("Death Markers By Server", deathMarkers(mc)),
 
 				new Page("Gear", true)
 						.group("Armor HUD",
@@ -139,7 +142,7 @@ public final class Pages {
 								new BoolOption("Slot Lock", "Press N over a slot to lock it: its item can't be dropped, moved or thrown until you unlock it. Saved per server.",
 										c -> c.slotLock.enabled, (c, v) -> c.slotLock.enabled = v),
 								new ButtonOption("Unlock All Here", "Removes every slot lock on this server or world.",
-										"Unlock All", com.nevin.twizkit.feature.SlotLock::clearHere)),
+										"Unlock All", com.nevin.twizkit.feature.SlotLock::clearHere).confirmed()),
 
 				new Page("Items", true)
 						.group("Item List & Recipes",
@@ -156,7 +159,7 @@ public final class Pages {
 								new ButtonOption("Find Item", "Search the containers you've opened on this server or world. Key: H.",
 										"Search", () -> mc.gui.setScreen(new ChestSearchScreen(screen))),
 								new ButtonOption("Forget Chests Here", "Clears the remembered containers for this server or world.",
-										"Forget All", com.nevin.twizkit.feature.ChestMemory::forgetHere)),
+										"Forget All", com.nevin.twizkit.feature.ChestMemory::forgetHere).confirmed()),
 
 				new Page("Food", true)
 						.group(null,
@@ -251,7 +254,7 @@ public final class Pages {
 				}
 			}
 			com.nevin.twizkit.config.ConfigManager.save();
-		}));
+		}).confirmed());
 		page.group(mobs ? "Mobs" : "World & Blocks", sliders.toArray(new Option<?>[0]));
 		return page;
 	}
@@ -322,6 +325,26 @@ public final class Pages {
 	}
 
 	/** Every option on every page, for change tracking. */
+	/** A switch for the world you're in and every server you've joined, latest first. */
+	private static Option<?>[] deathMarkers(Minecraft mc) {
+		String here = mc.level == null ? "" : com.nevin.twizkit.feature.SlotLock.context();
+		var places = new java.util.ArrayList<String>();
+		for (String place : com.nevin.twizkit.config.ConfigManager.get().waypoints.deathMarkers.keySet()) {
+			if (place.startsWith("server:") && !place.equals(here)) {
+				places.add(0, place);
+			}
+		}
+		if (!here.isEmpty()) {
+			places.add(0, here);
+		}
+		return places.stream().map(place -> {
+			String name = place.substring(place.indexOf(':') + 1);
+			return new BoolOption((name.length() > 34 ? name.substring(0, 33) + "\u2026" : name) + (place.equals(here) ? " (here)" : ""),
+					"Show your death spots on " + name + ", on the maps and in the world. Off only hides them: they're still saved, and come back when you turn this on again.",
+					c -> com.nevin.twizkit.feature.Waypoints.deathMarkers(c, place), (c, v) -> c.waypoints.deathMarkers.put(place, v));
+		}).toArray(Option<?>[]::new);
+	}
+
 	public static List<Option<?>> allOptions(List<Page> pages) {
 		return pages.stream().flatMap(p -> p.groups.stream()).flatMap(g -> g.options().stream()).toList();
 	}

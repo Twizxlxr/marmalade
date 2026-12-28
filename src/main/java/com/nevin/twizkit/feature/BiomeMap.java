@@ -86,16 +86,20 @@ public final class BiomeMap {
 
 	/** Writes whatever changed; run on the map's file thread. */
 	static void save() {
-		Map<Path, byte[]> out = new LinkedHashMap<>();
+		Map<Path, Region> out = new LinkedHashMap<>();
 		synchronized (BiomeMap.class) {
 			regions.forEach((path, region) -> {
 				if (region.dirty) {
 					region.dirty = false;
-					out.put(path, encode(region));
+					// a quick copy, so the game never waits for the packing below
+					Region copy = new Region();
+					copy.names.addAll(region.names);
+					System.arraycopy(region.cells, 0, copy.cells, 0, copy.cells.length);
+					out.put(path, copy);
 				}
 			});
 		}
-		out.forEach(BiomeMap::write);
+		out.forEach((path, region) -> write(path, encode(region)));
 	}
 
 	private static byte[] encode(Region region) {
@@ -153,14 +157,18 @@ public final class BiomeMap {
 		if (dir == null) {
 			return;
 		}
-		for (int z = cz * 16 + 2; z < cz * 16 + 16; z += 4) {
-			for (int x = cx * 16 + 2; x < cx * 16 + 16; x += 4) {
-				String id = live(level, x, z);
-				if (id != null) {
-					put(dir, x, z, id);
+		String[] ids = new String[16];
+		for (int i = 0; i < 16; i++) {
+			ids[i] = live(level, cx * 16 + 2 + i % 4 * 4, cz * 16 + 2 + i / 4 * 4);
+		}
+		// remembered on the file thread, as the region may have to be read first
+		MapStore.inBackground(() -> {
+			for (int i = 0; i < 16; i++) {
+				if (ids[i] != null) {
+					put(dir, cx * 16 + 2 + i % 4 * 4, cz * 16 + 2 + i / 4 * 4, ids[i]);
 				}
 			}
-		}
+		});
 	}
 
 	private static @Nullable String live(ClientLevel level, int x, int z) {

@@ -5,7 +5,7 @@
 **Project type:** Mod
 
 **Summary** (the short line under the name, max 256 characters):
-> All-in-one client mod that works on new snapshots on day one: needs only Fabric Loader. Zoom, fullbright, AppleSkin-style food info, armor HUD, waypoints, recipe viewer, look-at info, chat tools, sound sliders and more.
+> All-in-one client mod that needs only Fabric Loader, so it's quick to update to new snapshots. Minimap, world map, waypoints, zoom, fullbright, food info, armor HUD, recipes, shulker preview, item finder, chat tools and more.
 
 **Description:** paste `description.md`.
 
@@ -34,14 +34,39 @@ Upload the images in `gallery/`, in order. Suggested titles:
 
 Set `01_hud.png` as the featured image.
 
-## First version
-**Version number:** 1.5.2+26.4.1
-**Version title:** TwizKit 1.5.2
+## New version
+**Version number:** 1.10.5+26.4.1
+**Version title:** TwizKit 1.10.5
 **Release channel:** Release
 **Loaders:** Fabric
 **Game versions:** 26.4.1
 **Dependencies:** none (Mod Menu is optional; you can add it as "optional")
-**File:** `twizkit-1.5.2+26.4.1.jar`
+**File:** `twizkit-1.10.5+26.4.1.jar`
 
 **Changelog:**
-> First release on Modrinth. For Minecraft 26.4.1 with Fabric Loader 0.20.1 or newer. No Fabric API needed.
+
+For Minecraft 26.4.1. Needs only Fabric Loader 0.20.1 or newer. This covers everything new since 1.5.2.
+
+**Maps**
+- Minimap: round or square, 4 to 12 chunks across, north-up or turning smoothly with you. Surface only: no cave maps, mobs or items.
+- Full-screen world map (M) that remembers everywhere you explore, with the biome under your mouse. Works in the Nether too.
+- Colours from the blocks' real textures, with biome tints, hill shading and night colours.
+- Import your Xaero World Map from the button on the world map.
+- Nearby players' faces, a choice of markers, Portal Memory for Nether portals, and a trail of where you've walked.
+
+**Items**
+- Shulker box preview: see everything inside from the tooltip.
+- Find Item (H): remembers what's in the containers you open and marks the right one.
+
+**Servers**
+- Restart countdown on screen.
+- Tabbed-out alerts for damage, low health, chat mentions and restarts.
+
+**Also new**
+- Death waypoints count down until your dropped items despawn.
+- Extra Keys: one or two more keys or mouse buttons for any action.
+- Much shorter, reorganised settings (J).
+
+**Good to know**
+- New default keys: M (world map), Z (minimap zoom) and H (Find Item). If you also use Xaero's maps, turn one of them off or change the keys.
+- The map and Find Item only know places and containers you've visited with this version, apart from imported Xaero maps.

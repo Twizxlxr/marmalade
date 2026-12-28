@@ -31,15 +31,29 @@ public class InfoElement extends HudElement {
 		return config.info.enabled && enabled.test(config.info);
 	}
 
-	private String text(Minecraft mc, boolean preview) {
-		String text = null;
+	/** This tick's text and its width. Lines are asked for several times a frame but only change with the tick. */
+	private String text;
+	private int textWidth;
+	private int madeAt = -1;
+
+	private void refresh(Minecraft mc) {
+		if (madeAt == InfoOverlay.ticks) {
+			return;
+		}
+		madeAt = InfoOverlay.ticks;
+		text = null;
 		if (mc.player != null && mc.level != null) {
 			try {
 				text = value.apply(mc);
 			} catch (RuntimeException ignored) {
-				// a value that cannot be read this frame is simply skipped
+				// a value that cannot be read right now is simply skipped
 			}
 		}
+		textWidth = text == null ? 0 : mc.font.width(text);
+	}
+
+	private String text(Minecraft mc, boolean preview) {
+		refresh(mc);
 		return text == null && preview ? sample : text;
 	}
 
@@ -51,7 +65,7 @@ public class InfoElement extends HudElement {
 	@Override
 	public int width(Minecraft mc, boolean preview) {
 		String text = text(mc, preview);
-		return text == null ? 0 : mc.font.width(text) + PAD_X * 2;
+		return text == null ? 0 : (text == this.text ? textWidth : mc.font.width(text)) + PAD_X * 2;
 	}
 
 	@Override

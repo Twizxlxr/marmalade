@@ -278,6 +278,14 @@ public final class AuditRunner {
 					}
 				}
 				case 11 -> mc.gui.setScreen(new com.nevin.twizkit.gui.WaypointListScreen(null));
+				case 55 -> {
+					com.nevin.twizkit.gui.ScreenSelfTest.deathMarkers();
+					var servers = ConfigManager.get().waypoints.deathMarkers;
+					servers.put("server:a-server-with-quite-a-long-address.example.net:25579", true);
+					servers.put("server:play.example.net", false);
+					SettingsScreen.presetPage("Waypoints");
+					mc.gui.setScreen(new SettingsScreen(null));
+				}
 				case 13 -> mc.gui.setScreen(new com.nevin.twizkit.gui.WaypointEditScreen(null, com.nevin.twizkit.feature.Waypoints.create(mc), true));
 				case 14 -> {
 					mc.gui.setScreen(null);
@@ -503,6 +511,7 @@ public final class AuditRunner {
 					TwizKit.LOGGER.info("SELFTEST trail: {} points -> {}", trail, trail >= 3 ? "PASS" : "FAIL");
 					TwizKit.LOGGER.info("PERF {}", com.nevin.twizkit.feature.MapPerf.summary());
 					shulkerAndBiomeTests(mc);
+					backgroundSaveTest(mc);
 					int colour = com.nevin.twizkit.feature.Minimap.debugColorAt(sx, sz);
 					ConfigManager.get().minimap.marker = com.nevin.twizkit.config.ModConfig.MarkerStyle.ARROW;
 					ConfigManager.get().minimap.markerSize = 7;
@@ -526,6 +535,7 @@ public final class AuditRunner {
 				}
 				default -> {
 					ConfigManager.get().lookAt.fluids = false;
+					ConfigManager.get().waypoints.deathMarkers.keySet().removeIf(k -> k.contains("example.net"));
 					com.nevin.twizkit.gui.SettingsScreen.presetSearch("");
 					ConfigManager.get().outline.mode = com.nevin.twizkit.config.ModConfig.OutlineMode.RAINBOW;
 					next(7);
@@ -565,6 +575,35 @@ public final class AuditRunner {
 		return box;
 	}
 
+	/** Files written in the background really arrive, whole, and a dimension's map comes back after leaving it. */
+	private static void backgroundSaveTest(Minecraft mc) {
+		var region = com.nevin.twizkit.feature.MapStore.region(mc.player.getBlockX() >> 9, mc.player.getBlockZ() >> 9);
+		int[] pixels = region.pixels;
+		int[] before = pixels == null ? null : pixels.clone();
+		String context = com.nevin.twizkit.feature.Place.context(), dimension = com.nevin.twizkit.feature.Waypoints.currentDimension(mc);
+		com.nevin.twizkit.feature.MapStore.testDirty();
+		com.nevin.twizkit.feature.MapStore.use("audit", "elsewhere");
+		com.nevin.twizkit.feature.MapStore.use(context, dimension);
+		var again = com.nevin.twizkit.feature.MapStore.region(region.rx, region.rz);
+		com.nevin.twizkit.feature.ChestMemory.testFill(3);
+		com.nevin.twizkit.feature.ChestMemory.testSave();
+		com.nevin.twizkit.feature.MapStore.flush();
+		boolean map = before != null && java.util.Arrays.equals(before, again.pixels);
+		boolean chests = false, spare = true;
+		var config = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir();
+		try {
+			String text = java.nio.file.Files.readString(config.resolve("twizkit-chests.json"));
+			chests = com.google.gson.JsonParser.parseString(text).isJsonObject() && text.contains("perf|2");
+			try (var files = java.nio.file.Files.walk(config)) {
+				spare = files.anyMatch(f -> f.toString().endsWith(".tmp"));
+			}
+		} catch (Exception e) {
+			TwizKit.LOGGER.error("background save test", e);
+		}
+		com.nevin.twizkit.feature.ChestMemory.testClear();
+		TwizKit.LOGGER.info("SELFTEST background saves: map back {}, chests {}, spare files left {} -> {}", map, chests, spare, map && chests && !spare ? "PASS" : "FAIL");
+	}
+
 	private static void shulkerAndBiomeTests(Minecraft mc) {
 		var box = filledShulker();
 		var image = box.getTooltipImage();
@@ -576,6 +615,31 @@ public final class AuditRunner {
 		boolean ok = image.isPresent() && image.get() instanceof com.nevin.twizkit.feature.ContainerTooltip t && t.items().size() == 27
 				&& t.items().get(3).isEmpty() && t.items().get(4).is(net.minecraft.world.item.Items.DIAMOND_PICKAXE) && empty && vanilla > lines;
 		TwizKit.LOGGER.info("SELFTEST shulker preview: lines {} (vanilla {}), empty box plain={} -> {}", lines, vanilla, empty, ok ? "PASS" : "FAIL");
+
+		var w = com.nevin.twizkit.feature.Waypoints.create(mc);
+		w.name = "/ /Home";
+		w.x = 120;
+		w.y = 64;
+		w.z = -340;
+		w.dimension = "minecraft:overworld";
+		com.nevin.twizkit.feature.Waypoints.share(mc, w);
+		String typed = mc.gui.screen() instanceof com.nevin.twizkit.mixin.ChatScreenAccessor chat ? chat.twizkit$input().getValue() : "no chat screen";
+		mc.gui.setScreen(null);
+		TwizKit.LOGGER.info("SELFTEST waypoint in chat: '{}' -> {}", typed, typed.equals("Home: 120 64 -340 (Overworld)") ? "PASS" : "FAIL");
+
+		try {
+			com.nevin.twizkit.gui.ScreenSelfTest.confirms();
+		} catch (Exception e) {
+			TwizKit.LOGGER.error("SELFTEST confirm crashed -> FAIL", e);
+		}
+
+		var second = new net.minecraft.client.multiplayer.resolver.ServerAddress("Play.Example.net", 25579, net.minecraft.client.multiplayer.resolver.ServerAddress.parseString("play.example.net").getProperties());
+		String own = com.nevin.twizkit.feature.Place.part(net.minecraft.client.multiplayer.resolver.ServerAddress.parseString("play.example.net:25565"), "Play.example.net");
+		String port = com.nevin.twizkit.feature.Place.part(second, "play.example.net");
+		String host = com.nevin.twizkit.feature.Place.part(second, "other.example.net");
+		boolean apart = !com.nevin.twizkit.feature.MapStore.folderFor("server:a@" + port, "minecraft:overworld").equals(com.nevin.twizkit.feature.MapStore.folderFor("server:a", "minecraft:overworld"));
+		TwizKit.LOGGER.info("SELFTEST server handover: own '{}', port '{}', host '{}' -> {}", own, port, host,
+				own.isEmpty() && port.equals("25579") && host.equals("play.example.net:25579") && apart && com.nevin.twizkit.feature.Place.context().startsWith("world:") ? "PASS" : "FAIL");
 
 		int x = mc.player.getBlockX(), z = mc.player.getBlockZ();
 		String live = com.nevin.twizkit.feature.BiomeMap.nameAt(mc, x, z);

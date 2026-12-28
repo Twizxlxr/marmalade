@@ -72,6 +72,8 @@ public final class Waypoints {
 	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve(TwizKit.ID + "-waypoints.json");
 	private static Map<String, List<Waypoint>> data;
 	private static boolean wasDead;
+	private static Object dimensionKey;
+	private static String dimensionId = "";
 	/** Filled slots and XP level a moment before dying (the inventory is emptied as you die). */
 	private static int lastStacks;
 	private static int saveIn;
@@ -113,11 +115,19 @@ public final class Waypoints {
 
 	/** All waypoints for the server or world you are in, every dimension. */
 	public static List<Waypoint> here() {
-		return data().computeIfAbsent(SlotLock.context(), k -> new ArrayList<>());
+		return data().computeIfAbsent(Place.context(), k -> new ArrayList<>());
 	}
 
 	public static String currentDimension(Minecraft mc) {
-		return mc.level == null ? "" : mc.level.dimension().identifier().toString();
+		if (mc.level == null) {
+			return "";
+		}
+		var key = mc.level.dimension();
+		if (key != dimensionKey) {
+			dimensionId = key.identifier().toString();
+			dimensionKey = key;
+		}
+		return dimensionId;
 	}
 
 	public static String dimensionName(String id) {
@@ -127,6 +137,23 @@ public final class Waypoints {
 			case "minecraft:the_end" -> "End";
 			default -> id.contains(":") ? id.substring(id.indexOf(':') + 1) : id;
 		};
+	}
+
+	/** A waypoint as a chat message: "Home: 120 64 -340 (Overworld)". */
+	public static String shareText(Waypoint w) {
+		// a name can't turn the message into a command or carry colour codes
+		String name = w.name.replace('\u00a7', ' ').strip();
+		while (name.startsWith("/")) {
+			name = name.substring(1).strip();
+		}
+		return (name.isEmpty() ? "Waypoint" : name) + ": " + w.x + " " + w.y + " " + w.z + " (" + dimensionName(w.dimension) + ")";
+	}
+
+	/** Opens chat with the waypoint typed in. You send it yourself, so you can still change who sees it. */
+	public static void share(Minecraft mc, Waypoint w) {
+		if (mc.player != null) {
+			mc.gui.setScreen(new net.minecraft.client.gui.screens.ChatScreen(shareText(w), false));
+		}
 	}
 
 	public static Waypoint create(Minecraft mc) {
@@ -154,12 +181,57 @@ public final class Waypoints {
 
 	// ---------------------------------------------------------------- deaths
 
+	/** Servers kept in the list of death marker switches. The oldest ones that are on (as normal) make room. */
+	private static final int SERVERS_KEPT = 40;
+	private static String remembered = "";
+
+	/** Is this waypoint drawn on the maps and in the world? Death spots can be hidden for a whole server. */
+	public static boolean shown(Waypoint w) {
+		return w.visible && (!w.death || deathMarkers(ConfigManager.get(), SlotLock.context()));
+	}
+
+	/** Do death markers show on this server or world? They do until you turn them off for it. */
+	public static boolean deathMarkers(ModConfig c, String context) {
+		return !Boolean.FALSE.equals(c.waypoints.deathMarkers.get(context));
+	}
+
+	/** Remembers a server you joined, as the latest one, so it has its own switch in the settings. */
+	public static void remember(String context) {
+		if (context.equals(remembered)) {
+			return;
+		}
+		remembered = context;
+		if (!context.startsWith("server:")) {
+			return;
+		}
+		Map<String, Boolean> servers = ConfigManager.get().waypoints.deathMarkers;
+		if (servers.isEmpty()) {
+			// the first time: the servers you already have waypoints on
+			for (String key : data().keySet()) {
+				if (key.startsWith("server:")) {
+					servers.put(key.contains("@") ? key.substring(0, key.indexOf('@')) : key, true);
+				}
+			}
+		}
+		Boolean on = servers.remove(context);
+		servers.put(context, on == null || on);
+		var oldest = servers.entrySet().iterator();
+		while (servers.size() > SERVERS_KEPT && oldest.hasNext()) {
+			var server = oldest.next();
+			if (!Boolean.FALSE.equals(server.getValue()) && !server.getKey().equals(context)) {
+				oldest.remove();
+			}
+		}
+		ConfigManager.save();
+	}
+
 	public static void tick(Minecraft mc) {
 		LocalPlayer player = mc.player;
 		if (player == null) {
 			wasDead = false;
 			return;
 		}
+		remember(SlotLock.context());
 		boolean dead = player.isDeadOrDying();
 		if (dead && !wasDead) {
 			onDeath(mc, player);

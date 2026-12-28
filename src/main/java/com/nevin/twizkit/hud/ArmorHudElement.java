@@ -65,7 +65,22 @@ public final class ArmorHudElement extends HudElement {
 	private record Piece(ItemStack stack, int slot) {
 	}
 
+	private static List<Piece> framePieces = List.of();
+	private static int frameOf = -1;
+
 	private static List<Piece> pieces(Minecraft mc, boolean preview) {
+		if (preview) {
+			return find(mc, true);
+		}
+		// asked four times a frame
+		if (frameOf != HudElements.frame) {
+			frameOf = HudElements.frame;
+			framePieces = find(mc, false);
+		}
+		return framePieces;
+	}
+
+	private static List<Piece> find(Minecraft mc, boolean preview) {
 		ModConfig.ArmorHud c = cfg();
 		Player player = player(mc);
 		List<Piece> all = new ArrayList<>();

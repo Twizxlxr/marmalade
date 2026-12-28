@@ -93,6 +93,7 @@ public final class ConfigManager {
 		// Not edited in the settings screen, and may have changed while it was open.
 		next.hudPositions = new java.util.LinkedHashMap<>(config.hudPositions);
 		next.slotLocks = new java.util.LinkedHashMap<>(config.slotLocks);
+		config.waypoints.deathMarkers.forEach(next.waypoints.deathMarkers::putIfAbsent);
 		next.lighting.fullbrightOn = config.lighting.fullbrightOn;
 		config = next;
 		save();

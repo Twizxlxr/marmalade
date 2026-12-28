@@ -46,7 +46,7 @@ public final class RecipeIndex {
 	}
 
 	private static final Map<Item, List<Entry>> BY_ITEM = new HashMap<>();
-	private static Level loadedFor;
+	private static Object loadedFor;
 	private static int count;
 
 	private RecipeIndex() {
@@ -58,10 +58,10 @@ public final class RecipeIndex {
 
 	/** Loads the recipes the first time they are needed in this world. */
 	public static void ensureLoaded(Minecraft mc) {
-		if (mc.level == null || loadedFor == mc.level) {
+		if (mc.level == null || loadedFor == mc.getConnection()) {
 			return;
 		}
-		loadedFor = mc.level;
+		loadedFor = mc.getConnection();
 		BY_ITEM.clear();
 		count = 0;
 		long start = System.nanoTime();

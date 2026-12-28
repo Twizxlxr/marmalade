@@ -1,5 +1,7 @@
 package com.nevin.twizkit.gui;
 
+import com.nevin.twizkit.config.ConfigManager;
+import com.nevin.twizkit.feature.SlotLock;
 import com.nevin.twizkit.feature.Waypoints;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -13,14 +15,17 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/** All waypoints for this server or world: show/hide, edit, teleport, delete, or add one here. */
+/** All waypoints for this server or world: show/hide, share in chat, edit, delete, or add one here. */
 public class WaypointListScreen extends Screen {
-	private static final int W = 340;
+	private static final int W = 348;
 	private static final int ROW = 22;
+	private static final int DEATHS_W = 120;
+	private static final int DEATHS_X = (W - DEATHS_W) / 2;
 	private static final int ACCENT = 0xFF5FD3BC;
 
 	private final Screen parent;
 	private double scroll;
+	private final Confirm confirm = new Confirm();
 
 	public WaypointListScreen(Screen parent) {
 		super(Component.literal("Waypoints"));
@@ -70,24 +75,32 @@ public class WaypointListScreen extends Screen {
 		g.fill(0, 0, width, height, 0x90101216);
 	}
 
-	private enum Action {VISIBLE, EDIT, TELEPORT, DELETE}
+	private enum Action {VISIBLE, SHARE, EDIT, DELETE}
+
+	/** While a row asks "Really?", its delete button covers the edit button too. */
+	private int actionX(Action a, boolean sure) {
+		return actionX(sure && a == Action.DELETE ? Action.EDIT : a);
+	}
+
+	private int actionW(Action a, boolean sure) {
+		return sure && a == Action.DELETE ? actionX(Action.DELETE) + actionW(Action.DELETE) - actionX(Action.EDIT) : actionW(a);
+	}
 
 	private int actionX(Action a) {
 		int right = left() + W - 6;
 		return switch (a) {
 			case DELETE -> right - 16;
-			case TELEPORT -> right - 16 - 4 - 22;
-			case EDIT -> right - 16 - 4 - 22 - 4 - 28;
-			case VISIBLE -> right - 16 - 4 - 22 - 4 - 28 - 4 - 30;
+			case EDIT -> right - 16 - 4 - 28;
+			case SHARE -> right - 16 - 4 - 28 - 4 - 30;
+			case VISIBLE -> right - 16 - 4 - 28 - 4 - 30 - 4 - 30;
 		};
 	}
 
 	private int actionW(Action a) {
 		return switch (a) {
 			case DELETE -> 16;
-			case TELEPORT -> 22;
 			case EDIT -> 28;
-			case VISIBLE -> 30;
+			case VISIBLE, SHARE -> 30;
 		};
 	}
 
@@ -116,21 +129,27 @@ public class WaypointListScreen extends Screen {
 			g.fill(lx + 8, y + 5, lx + 18, y + 15, w.color);
 			String symbol = w.symbolOrInitial();
 			g.text(font, symbol, lx + 13 - font.width(symbol) / 2, y + 6, 0xFFFFFFFF, true);
-			int textColor = w.visible ? (here ? 0xFFFFFFFF : 0xFF909090) : 0xFF606060;
+			int textColor = Waypoints.shown(w) ? (here ? 0xFFFFFFFF : 0xFF909090) : 0xFF606060;
 			g.text(font, w.name, lx + 24, y + 2, textColor, false);
 			String info = w.x + " " + w.y + " " + w.z + "   " + (here ? (int) distance(w) + "m" : Waypoints.dimensionName(w.dimension));
 			g.text(font, info, lx + 24, y + 11, 0xFF808080, false);
+			boolean sure = confirm.asking(w);
 			for (Action a : Action.values()) {
+				if (sure && a == Action.EDIT) {
+					continue;
+				}
 				String label = switch (a) {
 					case VISIBLE -> w.visible ? "Hide" : "Show";
+					case SHARE -> "Chat";
 					case EDIT -> "Edit";
-					case TELEPORT -> "TP";
-					case DELETE -> "\u2716";
+					case DELETE -> sure ? Confirm.LABEL : "\u2716";
 				};
-				int bx = actionX(a);
-				boolean over = hovered && mx >= bx && mx < bx + actionW(a);
-				g.fill(bx, y + 3, bx + actionW(a), y + ROW - 5, over ? 0xC0404040 : 0x90303030);
-				g.centeredText(font, label, bx + actionW(a) / 2, y + 6, a == Action.DELETE ? 0xFFFF6666 : 0xFFFFFFFF);
+				int bx = actionX(a, sure);
+				int bw = actionW(a, sure);
+				boolean over = hovered && mx >= bx && mx < bx + bw;
+				boolean asks = sure && a == Action.DELETE;
+				g.fill(bx, y + 3, bx + bw, y + ROW - 5, asks ? 0xC0A03030 : over ? 0xC0404040 : 0x90303030);
+				g.centeredText(font, label, bx + bw / 2, y + 6, a == Action.DELETE && !asks ? 0xFFFF6666 : 0xFFFFFFFF);
 			}
 		}
 		g.disableScissor();
@@ -140,6 +159,7 @@ public class WaypointListScreen extends Screen {
 
 		int by = height - 28;
 		button(g, "Add Here", lx + 8, by, 70, mx, my);
+		button(g, "Death Markers: " + (Waypoints.deathMarkers(ConfigManager.get(), SlotLock.context()) ? "On" : "Off"), lx + DEATHS_X, by, DEATHS_W, mx, my);
 		button(g, "Done", lx + W - 78, by, 70, mx, my);
 		super.extractRenderState(g);
 	}
@@ -171,6 +191,13 @@ public class WaypointListScreen extends Screen {
 				this.minecraft.gui.setScreen(new WaypointEditScreen(this, Waypoints.create(this.minecraft), true));
 				return true;
 			}
+			if (mx >= lx + DEATHS_X && mx < lx + DEATHS_X + DEATHS_W) {
+				// for this server or world only
+				click();
+				ConfigManager.get().waypoints.deathMarkers.put(SlotLock.context(), !Waypoints.deathMarkers(ConfigManager.get(), SlotLock.context()));
+				ConfigManager.save();
+				return true;
+			}
 			if (mx >= lx + W - 78 && mx < lx + W - 8) {
 				click();
 				onClose();
@@ -186,24 +213,26 @@ public class WaypointListScreen extends Screen {
 			return super.mouseClicked(event, doubleClick);
 		}
 		Waypoints.Waypoint w = list.get(index);
+		boolean sure = confirm.asking(w);
 		for (Action a : Action.values()) {
-			int bx = actionX(a);
-			if (mx >= bx && mx < bx + actionW(a)) {
+			if (sure && a == Action.EDIT) {
+				continue;
+			}
+			int bx = actionX(a, sure);
+			if (mx >= bx && mx < bx + actionW(a, sure)) {
 				click();
 				switch (a) {
 					case VISIBLE -> {
 						w.visible = !w.visible;
 						Waypoints.save();
 					}
+					case SHARE -> Waypoints.share(this.minecraft, w);
 					case EDIT -> this.minecraft.gui.setScreen(new WaypointEditScreen(this, w, false));
-					case TELEPORT -> {
-						if (this.minecraft.player != null) {
-							// uses your own permissions: works only where you may use /tp
-							this.minecraft.player.connection.sendCommand("tp @s " + w.x + " " + w.y + " " + w.z);
-							onClose();
+					case DELETE -> {
+						if (confirm.click(w)) {
+							Waypoints.remove(w);
 						}
 					}
-					case DELETE -> Waypoints.remove(w);
 				}
 				return true;
 			}
@@ -231,7 +260,7 @@ public class WaypointListScreen extends Screen {
 	/** Where the waypoints belong, shown in the header ("server: play.example.net"). */
 	private static final class SlotLockName {
 		static String here() {
-			String context = com.nevin.twizkit.feature.SlotLock.context();
+			String context = com.nevin.twizkit.feature.Place.context();
 			return context.startsWith("server:") ? context.substring(7) : context.startsWith("world:") ? context.substring(6) : "";
 		}
 	}

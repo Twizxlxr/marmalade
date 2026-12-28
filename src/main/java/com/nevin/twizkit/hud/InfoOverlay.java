@@ -21,6 +21,7 @@ public final class InfoOverlay {
 	private static double lastX = Double.NaN;
 	private static double lastZ;
 	private static double speed;
+	static int ticks;
 
 	public static final List<InfoElement> ELEMENTS = List.of(
 			new InfoElement("info.coordinates", "Coordinates", 0, i -> i.coordinates, InfoOverlay::coordinates, "XYZ: 128 64 -2048"),
@@ -41,6 +42,7 @@ public final class InfoOverlay {
 
 	/** Once per tick: horizontal speed from how far you moved since the last tick. */
 	public static void tick(Minecraft mc) {
+		ticks++;
 		LocalPlayer player = mc.player;
 		if (player == null) {
 			lastX = Double.NaN;
@@ -58,16 +60,16 @@ public final class InfoOverlay {
 
 	private static String coordinates(Minecraft mc) {
 		LocalPlayer p = mc.player;
-		return String.format(Locale.ROOT, "XYZ: %d %d %d", floor(p.getX()), floor(p.getY()), floor(p.getZ()));
+		return "XYZ: " + floor(p.getX()) + " " + floor(p.getY()) + " " + floor(p.getZ());
 	}
 
 	private static String otherDimension(Minecraft mc) {
 		LocalPlayer p = mc.player;
 		if (mc.level.dimension() == Level.OVERWORLD) {
-			return String.format(Locale.ROOT, "Nether: %d %d %d", floor(p.getX() / 8), floor(p.getY()), floor(p.getZ() / 8));
+			return "Nether: " + floor(p.getX() / 8) + " " + floor(p.getY()) + " " + floor(p.getZ() / 8);
 		}
 		if (mc.level.dimension() == Level.NETHER) {
-			return String.format(Locale.ROOT, "Overworld: %d %d %d", floor(p.getX() * 8), floor(p.getY()), floor(p.getZ() * 8));
+			return "Overworld: " + floor(p.getX() * 8) + " " + floor(p.getY()) + " " + floor(p.getZ() * 8);
 		}
 		return null;
 	}

@@ -7,6 +7,7 @@ import com.nevin.twizkit.config.ModConfig;
 import com.nevin.twizkit.feature.Fullbright;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.client.renderer.fog.FogRenderer;
@@ -15,8 +16,10 @@ import net.minecraft.client.renderer.fog.environment.FogEnvironment;
 import net.minecraft.client.renderer.fog.environment.LavaFogEnvironment;
 import net.minecraft.client.renderer.fog.environment.PowderedSnowFogEnvironment;
 import net.minecraft.client.renderer.fog.environment.WaterFogEnvironment;
+import net.minecraft.world.level.material.FogType;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -33,7 +36,8 @@ public abstract class FogRendererMixin {
 		original.call(environment, fog, camera, level, renderDistance, deltaTracker);
 		ModConfig.Fog c = ConfigManager.get().fog;
 		boolean atmospheric = environment instanceof AtmosphericFogEnvironment;
-		boolean off = atmospheric ? !c.atmospheric
+		// fullbright: no haze outdoors. In rain and snow it starts behind you, so it would tint everything, even your hand
+		boolean off = atmospheric ? !c.atmospheric || twizkit$brightOutdoors(camera, level) && !Minecraft.getInstance().gui.hud.getBossOverlay().shouldCreateWorldFog()
 				: environment instanceof WaterFogEnvironment ? !c.water
 				: environment instanceof LavaFogEnvironment ? !c.lava
 				: environment instanceof PowderedSnowFogEnvironment && !c.powderSnow;
@@ -47,12 +51,20 @@ public abstract class FogRendererMixin {
 		}
 	}
 
-	/** While fullbright is on, lighten the fog colour so the distance does not fade to black. */
+	@Unique
+	private static boolean twizkit$brightOutdoors(Camera camera, ClientLevel level) {
+		return Fullbright.isOn() && level.dimensionType().hasSkyLight() && camera.getFogType() == FogType.NONE;
+	}
+
+	/**
+	 * While fullbright is on, lighten the fog colour so the Nether, liquids do not fade to black.
+	 * Not outdoors: the sky uses this colour too, and would glow orange at sunset and blue at night.
+	 */
 	@Inject(method = "computeFogColor", at = @At("TAIL"))
 	private void twizkit$brightFog(Camera camera, float partialTicks, ClientLevel level, int renderDistance, float darkenWorldAmount,
 	                            Vector4f dest, CallbackInfo ci) {
 		float amount = (float) ConfigManager.get().lighting.fogBrightnessWhileFullbright;
-		if (!Fullbright.isOn() || amount <= 0.0F) {
+		if (!Fullbright.isOn() || amount <= 0.0F || twizkit$brightOutdoors(camera, level)) {
 			return;
 		}
 		float max = Math.max(dest.x(), Math.max(dest.y(), dest.z()));
