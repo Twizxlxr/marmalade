@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Updates TwizKit to a new Minecraft version: sets the version, builds, runs the full test and (optionally) installs it.
+Updates Marmalade to a new Minecraft version: sets the version, builds, runs the full test and (optionally) installs it.
 
 .EXAMPLE
 .\update.ps1
@@ -71,10 +71,10 @@ Set-Prop "minecraft_version" $Version
 
 # ---- 2. Build ----
 Say "Building..."
-Get-ChildItem build\libs\twizkit-*.jar -ErrorAction SilentlyContinue | Remove-Item
+Get-ChildItem build\libs\marmalade-*.jar -ErrorAction SilentlyContinue | Remove-Item
 Invoke-Gradle "build" "build\update-build.log"
 if ($LASTEXITCODE -ne 0) {
-    Say "`nBUILD FAILED. Minecraft changed something TwizKit's code uses." "Red"
+    Say "`nBUILD FAILED. Minecraft changed something Marmalade's code uses." "Red"
     $errors = Select-String -Path build\update-build.log -Pattern "error:" -Context 0, 2 | Select-Object -First 15
     if ($errors) {
         $errors | ForEach-Object { Say ($_.Line -replace '^.*[\\/]src[\\/]main[\\/]java[\\/]', '') "White"; $_.Context.PostContext | ForEach-Object { Say "    $_" } }
@@ -85,7 +85,7 @@ if ($LASTEXITCODE -ne 0) {
     Say "Ask Claude to fix these, or go back with:  .\update.ps1 $oldVersion" "Yellow"
     exit 1
 }
-$jar = Get-ChildItem build\libs\twizkit-*.jar | Where-Object { $_.Name -notlike "*-sources.jar" } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$jar = Get-ChildItem build\libs\marmalade-*.jar | Where-Object { $_.Name -notlike "*-sources.jar" } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 Say "Built $($jar.Name)" "Green"
 
 # ---- 3. Full test ----
@@ -103,7 +103,7 @@ if (-not $SkipTest) {
 
     if ($broken) {
         $testOk = $false
-        Say "`nThese hooks no longer fit (TwizKit turns their features off instead of crashing):" "Yellow"
+        Say "`nThese hooks no longer fit (Marmalade turns their features off instead of crashing):" "Yellow"
         $broken | ForEach-Object { Say "  - $_" "White" }
     } elseif ($log | Select-String "AUDIT PASSED") {
         Say "All hooks attached." "Green"
@@ -129,6 +129,8 @@ if ($Install) {
     } elseif ($running) {
         Say "`nNot installed: Minecraft is running. Close it and run this again with -Install -SkipTest." "Yellow"
     } else {
+        Get-ChildItem $mods -Filter "marmalade-*.jar" | Remove-Item
+        # the mod was called TwizKit up to 1.16.0
         Get-ChildItem $mods -Filter "twizkit-*.jar" | Remove-Item
         Copy-Item $jar.FullName $mods
         Say "`nInstalled $($jar.Name) into '$Instance'." "Green"
@@ -136,7 +138,7 @@ if ($Install) {
 }
 
 if ($testOk) {
-    Say "`nDone: TwizKit works on Minecraft $Version." "Green"
+    Say "`nDone: Marmalade works on Minecraft $Version." "Green"
 } else {
-    Say "`nTwizKit builds for $Version, but some features are off (see above). It's safe to play; ask Claude to fix the rest." "Yellow"
+    Say "`nMarmalade builds for $Version, but some features are off (see above). It's safe to play; ask Claude to fix the rest." "Yellow"
 }

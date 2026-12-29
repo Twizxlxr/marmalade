@@ -1,0 +1,22 @@
+{
+	"key.category.marmalade.main": "Marmalade",
+	"key.marmalade.settings": "Open Settings",
+	"key.marmalade.fullbright": "Toggle Fullbright",
+	"key.marmalade.zoom": "Zoom",
+	"key.marmalade.zoom_toggle": "Zoom (Toggle)",
+	"key.marmalade.second_zoom": "Second Zoom",
+	"key.marmalade.hud_editor": "Edit HUD Layout",
+	"key.marmalade.armor_hud_toggle": "Toggle Armor HUD",
+	"key.marmalade.durability_override": "Use Nearly Broken Tool (Hold)",
+	"key.marmalade.slot_lock": "Lock / Unlock Hovered Slot",
+	"key.marmalade.screenshots": "Screenshot Gallery",
+	"key.marmalade.find_item": "Find Item In Chests",
+	"key.marmalade.minimap_zoom": "Minimap Zoom",
+	"key.marmalade.world_map": "World Map",
+	"key.marmalade.waypoint_add": "New Waypoint",
+	"key.marmalade.waypoint_list": "Waypoint List",
+	"key.marmalade.look_details": "Look-at Info: Show More (Hold)",
+	"key.marmalade.look_fluids": "Look-at Info: Toggle Fluids",
+	"key.marmalade.look_toggle": "Look-at Info: Toggle",
+	"marmalade.options_button": "Marmalade..."
+}

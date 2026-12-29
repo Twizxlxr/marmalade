@@ -27,14 +27,14 @@ loom {
 		audit {
 			client()
 			name = "Audit"
-			vmArg "-Dtwizkit.audit=true"
+			vmArg "-Dmarmalade.audit=true"
 			programArgs "--graphicsBackend", "opengl"
 		}
 		// "gradlew runTestWorldCheck": opens the finished test world and takes a few screenshots.
 		testWorldCheck {
 			client()
 			name = "Test World Check"
-			vmArg "-Dtwizkit.testworld=check"
+			vmArg "-Dmarmalade.testworld=check"
 			// -PcheckDir=... runs it in its own folder, so it can run alongside the audit
 			runDir project.findProperty("checkDir") ?: "run"
 			programArgs "--graphicsBackend", "opengl", "--width", "1600", "--height", "900"
@@ -43,14 +43,14 @@ loom {
 		testWorld {
 			client()
 			name = "Test World"
-			vmArg "-Dtwizkit.testworld=true"
+			vmArg "-Dmarmalade.testworld=true"
 			programArgs "--graphicsBackend", "opengl", "--width", "1600", "--height", "900"
 		}
 		// "gradlew runPerf": how much time each part takes, in the test world. Compare versions with it.
 		perf {
 			client()
 			name = "Perf"
-			vmArg "-Dtwizkit.perf=true"
+			vmArg "-Dmarmalade.perf=true"
 			runDir project.findProperty("checkDir") ?: "run"
 			programArgs "--width", "1600", "--height", "900"
 		}
@@ -58,7 +58,8 @@ loom {
 		showcase {
 			client()
 			name = "Showcase"
-			vmArg "-Dtwizkit.showcase=true"
+			vmArg "-Dmarmalade.showcase=true"
+			runDir project.findProperty("checkDir") ?: "run"
 			programArgs "--graphicsBackend", "opengl", "--width", "1600", "--height", "900"
 		}
 	}
@@ -66,7 +67,7 @@ loom {
 
 // The test tools stay in the project; players don't need them.
 jar {
-	exclude "com/nevin/twizkit/dev/**", "com/nevin/twizkit/gui/ScreenSelfTest*.class"
+	exclude "com/nevin/marmalade/dev/**", "com/nevin/marmalade/gui/ScreenSelfTest*.class"
 }
 
 // "gradlew runJar": starts the finished jar the way a launcher does, to check nothing in it needs the test tools.

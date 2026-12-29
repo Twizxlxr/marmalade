@@ -1,19 +1,19 @@
-# TwizKit
+# Marmalade
 
 **An all-in-one client mod that works on new snapshots the day they come out.**
 
-TwizKit bundles the features of about fifteen popular client mods into one jar that needs **only Fabric Loader**: no Fabric API and no other libraries. When a new snapshot drops, there's nothing else to wait for.
+Marmalade bundles the features of about fifteen popular client mods into one jar that needs **only Fabric Loader**: no Fabric API and no other libraries. When a new snapshot drops, there's nothing else to wait for.
 
-If a new Minecraft version changes something one of TwizKit's features relies on, that feature **switches itself off instead of crashing your game**, and chat tells you which features are off. Everything else keeps working.
+If a new Minecraft version changes something one of Marmalade's features relies on, that feature **switches itself off instead of crashing your game**, and chat tells you which features are off. Everything else keeps working.
 
-Open the settings with **J**, from Mod Menu, or with the TwizKit button in Options. Every feature can be turned off.
+Open the settings with **J**, from Mod Menu, or with the Marmalade button in Options. Every feature can be turned off.
 
 ---
 
 ## Features
 
 ### 🎨 Visuals
-- **Fullbright** toggle that also works with shader packs
+- **Fullbright** toggle that also works with shader packs, and clears the haze that rain and snow put over everything
 - Remove the Warden's **darkness** effect
 - **Fog** controls: terrain, liquid and blindness fog
 - **FOV** slider past 110
@@ -44,13 +44,15 @@ Open the settings with **J**, from Mod Menu, or with the TwizKit button in Optio
 - **World map (M)** that remembers everywhere you explore: drag to move, scroll to zoom, right-click to add a waypoint, and see the **biome under your mouse**
 - **Colours from the blocks' real textures** (and your resource pack), with biome tints, hill shading and a darker map at night
 - **Imports your Xaero World Map**, so you can bring along what you've already explored
+- **Map Limit**: stop the maps at a server's border (like 10k x 10k), set per server and dimension
+- **Separate maps** for servers that send you to a second server for spawn or minigames
 - **Nearby players' faces** on both maps, and your own marker as an arrow, cross, plus or dot
 - **Portal Memory**: remembers which Nether portals you used and where they lead, and shows the matching Nether or Overworld spot under your mouse
 - **Trail**: a faint line of where you've walked this session
 
 ### 📍 Waypoints and zoom
-- **Waypoints** with in-world markers and a list
-- Automatic **death waypoint** that counts down until your dropped items despawn
+- **Waypoints** with in-world markers and a list. The Chat button types a waypoint's coordinates into chat for you to send
+- Automatic **death waypoint** that counts down until your dropped items despawn, with a switch to **hide death markers on each server** you've joined
 - **Zoom** with smooth animation, scroll to zoom further, and a second zoom level
 
 ### 💬 Chat
@@ -59,7 +61,7 @@ Open the settings with **J**, from Mod Menu, or with the TwizKit button in Optio
 - **Text formatter** (Aa button): solid colours or **gradients**, a colour picker and presets, bold/italic/underline/strikethrough/magic, **fancy letters** (ᴛɪɴʏ ᴄᴀᴘꜱ, ⓒⓘⓡⓒⓛⓔⓓ, 𝓼𝓬𝓻𝓲𝓹𝓽, 𝖋𝖗𝖆𝖐𝖙𝖚𝖗...), Minecraft's own fonts and a symbol picker
 
 ### 🧭 Server helpers
-- **Find Item (H)**: TwizKit remembers what's in every chest, barrel, shulker box and your ender chest when you open them. Search for an item and a marker shows you which chest it's in
+- **Find Item (H)**: Marmalade remembers what's in every chest, barrel, shulker box and your ender chest when you open them. Search for an item and a marker shows you which chest it's in
 - **Restart countdown**: spots restart warnings in chat, boss bars and titles and counts down on screen, so a restart is less likely to catch you mid-flight
 - **Tabbed-out alerts**: while Minecraft is in the background, your taskbar flashes and Windows notifies you if you take damage, get low on health, are mentioned in chat or the server is about to restart
 
@@ -80,10 +82,11 @@ Open the settings with **J**, from Mod Menu, or with the TwizKit button in Optio
 
 ## Good to know
 
-- **Server rules:** some servers don't allow minimaps, showing other players on a map, fullbright, removing darkness or look-at info. Check the rules of the server you play on and turn off anything that isn't allowed. TwizKit never automates gameplay.
+- **Server rules:** some servers don't allow minimaps, showing other players on a map, fullbright, removing darkness or look-at info. Check the rules of the server you play on and turn off anything that isn't allowed. Marmalade never automates gameplay.
 - **Players on the map:** only players the server already sends to your game are shown, but that can include ones behind walls. Turn it off with Map → Players.
 - **Using Xaero's maps too?** Turn one of them off or change the keys, as M and Z may clash.
 - **Text formatter:** it writes tags like `<gradient:#FF512F:#F9D423>text</gradient>`. These only work on servers that support that tag format (for example servers using Placeholder API or MiniMessage). Fancy letters work everywhere; Minecraft's fonts only show for others if the server allows the font tag.
+- **Fullbright and fog:** while Fullbright is on, terrain fog is cleared outdoors even if you've turned it on.
 - **Mod Menu** is supported but not required.
 
 ## Default keys
@@ -105,15 +108,15 @@ Open the settings with **J**, from Mod Menu, or with the TwizKit button in Optio
 | Left Shift | More look-at details |
 | Ctrl+F (in chat) | Search chat |
 
-All keys can be changed under TwizKit in Controls.
+All keys can be changed under Marmalade in Controls.
 
 ---
 
 ## Thanks
 
-TwizKit's code is written from scratch, but many of its features are modelled on these mods. Go and support them:
+Marmalade's code is written from scratch, but many of its features are modelled on these mods. Go and support them:
 [AppleSkin](https://modrinth.com/mod/appleskin) (food display, public domain logic) · [Euphoria Patches](https://modrinth.com/mod/euphoria-patches) (outline colours) · [Crosshair Indicator](https://modrinth.com/mod/crosshair-indicator) · [Bactromod](https://modrinth.com/mod/bactromod) · [Full Brightness Toggle](https://modrinth.com/mod/fullbrightness-toggle) · [FOV Unbound](https://modrinth.com/mod/fov-unbound) · [Zoomify](https://modrinth.com/mod/zoomify) · [uku's Armor HUD](https://modrinth.com/mod/ukus-armor-hud) · [JEI](https://modrinth.com/mod/jei) · [Jade](https://modrinth.com/mod/jade) · [Xaero's Minimap](https://modrinth.com/mod/xaeros-minimap) · [Essential](https://modrinth.com/mod/essential) · [Vanilla Tweaks](https://vanillatweaks.net) · [Sodium](https://modrinth.com/mod/sodium)
 
 Not affiliated with any of these mods, Mojang or Microsoft.
 
-Source code and issues: [GitHub](https://github.com/Twizxlxr/twizkit)
+Source code and issues: [GitHub](https://github.com/Twizxlxr/marmalade)

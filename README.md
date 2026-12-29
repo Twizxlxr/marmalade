@@ -1,8 +1,10 @@
-# TwizKit
+# Marmalade
 
 An all-in-one client-side Fabric mod. It bundles the features of about fifteen popular mods into one jar that needs **only Fabric Loader**: no Fabric API and no other libraries. That means it can be updated to a new snapshot the day it comes out.
 
-Open the settings with **J** (or from Mod Menu, or the "TwizKit..." button in Options). Every feature can be turned off.
+Open the settings with **J** (or from Mod Menu, or the "Marmalade..." button in Options). Every feature can be turned off.
+
+Marmalade was called TwizKit up to version 1.16.0. When you update, remove the old `twizkit` jar; your settings, waypoints, maps and keybinds move over by themselves.
 
 ## Features
 
@@ -75,7 +77,7 @@ Open the settings with **J** (or from Mod Menu, or the "TwizKit..." button in Op
 
 ## Default keys
 
-All keys can be changed under TwizKit in Controls.
+All keys can be changed under Marmalade in Controls.
 
 | Key | Action |
 | --- | --- |
@@ -99,7 +101,7 @@ All keys can be changed under TwizKit in Controls.
 
 Requires Minecraft 26.4.1 or newer and Fabric Loader 0.20.1 or newer. Put the jar in your `mods` folder. Mod Menu is optional.
 
-Settings are saved in `config/twizkit.json`, waypoints in `config/twizkit-waypoints.json`, map limits in `config/twizkit-map-limits.json` and the explored map in `config/twizkit-map`.
+Settings are saved in `config/marmalade.json`, waypoints in `config/marmalade-waypoints.json`, map limits in `config/marmalade-map-limits.json` and the explored map in `config/marmalade-map`.
 
 ## Building
 
@@ -123,11 +125,11 @@ The jar is in `build/libs`, named with the Minecraft version it was built for.
 
 This switches to the newest Minecraft version (or the one you name, like `.\update.ps1 26.5-snapshot-2`), updates Fabric Loader, builds, runs the full test and puts the jar in your Modrinth instance. Use `-Instance "Name"` for a different instance and `-SkipTest` to skip the test. If the build fails it lists the errors, and `.\update.ps1 <old version>` goes back.
 
-TwizKit is also built to survive a new version on its own. If Minecraft changes code that one of its hooks relies on, that feature switches itself off instead of crashing the game, and chat tells you which features are off. Everything else keeps working.
+Marmalade is also built to survive a new version on its own. If Minecraft changes code that one of its hooks relies on, that feature switches itself off instead of crashing the game, and chat tells you which features are off. Everything else keeps working.
 
 ## Thanks
 
-TwizKit's code is written from scratch, but many of its features are modelled on these mods. Go and support them:
+Marmalade's code is written from scratch, but many of its features are modelled on these mods. Go and support them:
 
 - [AppleSkin](https://modrinth.com/mod/appleskin): food and saturation display (its logic is ported, as it's public domain)
 - [Euphoria Patches](https://modrinth.com/mod/euphoria-patches): rainbow block outline colours

@@ -1,34 +1,37 @@
 {
 	"schemaVersion": 1,
-	"id": "twizkit",
+	"id": "marmalade",
 	"version": "${version}",
-	"name": "TwizKit",
+	"name": "Marmalade",
 	"description": "An all-in-one client mod: HUD tweaks, zoom, fullbright, food info, armor HUD, waypoints, recipe viewer, look-at info, sound manager, screenshots and more. Needs only Fabric Loader, so it works on new snapshots right away.",
 	"authors": [
 		"Twizxlxr"
 	],
 	"contact": {
-		"homepage": "https://github.com/Twizxlxr/twizkit",
-		"sources": "https://github.com/Twizxlxr/twizkit",
-		"issues": "https://github.com/Twizxlxr/twizkit/issues"
+		"homepage": "https://github.com/Twizxlxr/marmalade",
+		"sources": "https://github.com/Twizxlxr/marmalade",
+		"issues": "https://github.com/Twizxlxr/marmalade/issues"
 	},
 	"license": "MIT",
-	"icon": "assets/twizkit/icon.png",
+	"icon": "assets/marmalade/icon.png",
 	"environment": "client",
 	"entrypoints": {
 		"client": [
-			"com.nevin.twizkit.TwizKit"
+			"com.nevin.marmalade.Marmalade"
 		],
 		"modmenu": [
-			"com.nevin.twizkit.compat.ModMenuCompat"
+			"com.nevin.marmalade.compat.ModMenuCompat"
 		]
 	},
 	"mixins": [
-		"twizkit.mixins.json"
+		"marmalade.mixins.json"
 	],
 	"depends": {
 		"fabricloader": ">=0.20.1",
 		"minecraft": ">=26.4-",
 		"java": ">=25"
+	},
+	"breaks": {
+		"twizkit": "*"
 	}
 }
