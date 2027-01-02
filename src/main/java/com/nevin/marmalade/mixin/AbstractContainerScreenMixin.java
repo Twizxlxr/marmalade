@@ -41,22 +41,34 @@ public abstract class AbstractContainerScreenMixin extends Screen {
 	@org.spongepowered.asm.mixin.Unique
 	private net.minecraft.client.gui.components.EditBox marmalade$search;
 
+	@org.spongepowered.asm.mixin.Unique
+	private boolean marmalade$open;
+
 	protected AbstractContainerScreenMixin(Component title) {
 		super(title);
 	}
 
-	/** Recipe viewer: the item list's search box. */
 	/** Chest memory: note which block this screen belongs to, and store its contents when it closes. */
 	@Inject(method = "init", at = @At("TAIL"))
 	private void marmalade$chestOpened(CallbackInfo ci) {
-		com.nevin.marmalade.feature.ChestMemory.onScreenOpened();
+		com.nevin.marmalade.feature.ChestMemory.onScreenOpened(this.menu);
+		// init also runs when the window changes size
+		if (!this.marmalade$open) {
+			this.marmalade$open = true;
+			com.nevin.marmalade.feature.UiSounds.window(true);
+		}
 	}
 
 	@Inject(method = "removed", at = @At("HEAD"))
 	private void marmalade$chestClosed(CallbackInfo ci) {
 		com.nevin.marmalade.feature.ChestMemory.onScreenClosed(this.menu);
+		if (this.marmalade$open) {
+			this.marmalade$open = false;
+			com.nevin.marmalade.feature.UiSounds.window(false);
+		}
 	}
 
+	/** Recipe viewer: the item list's search box. */
 	@Inject(method = "init", at = @At("TAIL"))
 	private void marmalade$addSearch(CallbackInfo ci) {
 		this.marmalade$search = null;
@@ -84,6 +96,21 @@ public abstract class AbstractContainerScreenMixin extends Screen {
 		}
 	}
 
+	/** Potion Helper: the panel beside the brewing stand. */
+	@Inject(method = "extractContents", at = @At("TAIL"))
+	private void marmalade$potionPanel(net.minecraft.client.gui.GuiGraphicsExtractor graphics, CallbackInfo ci) {
+		if (com.nevin.marmalade.recipes.PotionPanel.active(this)) {
+			com.nevin.marmalade.recipes.PotionPanel.render(graphics, this, this.leftPos, this.imageWidth);
+		}
+	}
+
+	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
+	private void marmalade$clickPotionPanel(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick, CallbackInfoReturnable<Boolean> cir) {
+		if (com.nevin.marmalade.recipes.PotionPanel.click(this, this.leftPos, this.imageWidth, event.x(), event.y(), event.isLeftMouse(), event.isRightMouse())) {
+			cir.setReturnValue(true);
+		}
+	}
+
 	/** Recipe viewer: clicks on the list; clicking anywhere else takes focus off the search box. */
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
 	private void marmalade$clickList(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick, CallbackInfoReturnable<Boolean> cir) {
@@ -95,7 +122,7 @@ public abstract class AbstractContainerScreenMixin extends Screen {
 			this.setFocused(null);
 		}
 		if (com.nevin.marmalade.recipes.ItemListOverlay.click((AbstractContainerScreen<?>) (Object) this, this.leftPos, this.imageWidth,
-				event.x(), event.y(), event.isLeftMouse())) {
+				event.x(), event.y(), event.isLeftMouse(), event.isRightMouse())) {
 			cir.setReturnValue(true);
 		}
 	}
@@ -103,6 +130,9 @@ public abstract class AbstractContainerScreenMixin extends Screen {
 	/** Recipe viewer: scrolling over the list turns its pages. (Inventory screens have no scroll handler of their own.) */
 	@Override
 	public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+		if (com.nevin.marmalade.recipes.PotionPanel.scroll(this, this.leftPos, this.imageWidth, mx, my, scrollY)) {
+			return true;
+		}
 		if (this.marmalade$search != null && com.nevin.marmalade.recipes.ItemListOverlay.scroll(this, this.leftPos, this.imageWidth, mx, my, scrollY)) {
 			return true;
 		}
@@ -114,6 +144,26 @@ public abstract class AbstractContainerScreenMixin extends Screen {
 	private void marmalade$lockedSlot(@Nullable SlotWidget widget, int slotId, int button, ContainerInput input, CallbackInfo ci) {
 		if (SlotLock.blocks(widget == null ? null : widget.slot(), button, input, this.menu)) {
 			ci.cancel();
+			return;
+		}
+		com.nevin.marmalade.feature.UiSounds.slot(widget == null ? null : widget.slot(), button, input, this.menu.getCarried());
+	}
+
+	/** The Find Item key over any item: which chests have more of it. */
+	@Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
+	private void marmalade$findMore(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
+		if (this.isInputCaptured() || !com.nevin.marmalade.config.ConfigManager.get().helpers.chestMemory || !Keybinds.FIND_ITEM.matches(event)
+				|| this.marmalade$search != null && this.marmalade$search.isFocused()) {
+			return;
+		}
+		SlotWidget hovered = this.getHoveredSlot();
+		net.minecraft.world.item.ItemStack stack = hovered != null && hovered.slot().hasItem() ? hovered.slot().getItem()
+				: this.marmalade$search != null ? com.nevin.marmalade.recipes.ItemListOverlay.hovered(this, this.leftPos, this.imageWidth)
+				: com.nevin.marmalade.recipes.PotionPanel.active(this) ? com.nevin.marmalade.recipes.PotionPanel.hovered(
+						this.minecraft.mouseHandler.getScaledXPos(this.minecraft.getWindow()), this.minecraft.mouseHandler.getScaledYPos(this.minecraft.getWindow())) : null;
+		if (stack != null && !stack.isEmpty() && this.menu.getCarried().isEmpty()) {
+			com.nevin.marmalade.gui.ChestSearchScreen.findMore(this, stack);
+			cir.setReturnValue(true);
 		}
 	}
 

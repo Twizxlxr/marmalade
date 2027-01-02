@@ -119,22 +119,32 @@ public final class XaeroImport {
 		}
 	}
 
-	/** Imported before, with the old colours: importing again redoes the parts not visited since. */
-	public static boolean recolour() {
-		Minecraft mc = Minecraft.getInstance();
-		return mc.level != null && Files.exists(MapStore.folderFor(Place.context(), Waypoints.currentDimension(mc)).resolve(OLD_MARKER));
+	/** What the world map can offer here. */
+	public enum Offer {
+		NONE, IMPORT, REDO
 	}
 
-	/** Is there Xaero map data here that hasn't been imported yet? */
-	public static boolean available() {
+	private static volatile Offer offer = Offer.NONE;
+
+	/** Looks for map data to import, on the file thread because it goes through folders. The answer shows up in {@link #offer()}. */
+	public static void look() {
 		Minecraft mc = Minecraft.getInstance();
-		if (running || mc.level == null || Minimap.roofed(mc.level)) {
-			return running;
+		if (mc.level == null || Minimap.roofed(mc.level)) {
+			offer = Offer.NONE;
+			return;
 		}
 		String context = Place.context();
 		String dimension = Waypoints.currentDimension(mc);
-		Path folder = regionFolder(context, dimension);
-		return folder != null && !Files.exists(MapStore.folderFor(context, dimension).resolve(DONE_MARKER));
+		MapStore.inBackground(() -> {
+			Path folder = MapStore.folderFor(context, dimension);
+			// imported before with the old colours: importing again redoes the parts not visited since
+			offer = !running && (regionFolder(context, dimension) == null || Files.exists(folder.resolve(DONE_MARKER))) ? Offer.NONE
+					: Files.exists(folder.resolve(OLD_MARKER)) ? Offer.REDO : Offer.IMPORT;
+		});
+	}
+
+	public static Offer offer() {
+		return offer;
 	}
 
 	public static void start() {

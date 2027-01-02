@@ -61,11 +61,15 @@ public abstract class ChatComponentMixin implements ChatAccess {
 
 	@ModifyVariable(method = "addMessage", at = @At("HEAD"), argsOnly = true)
 	private Component marmalade$decorate(Component contents, @com.llamalad7.mixinextras.sugar.Local(argsOnly = true) net.minecraft.client.multiplayer.chat.GuiMessageSource source) {
-		// server messages may announce a restart; player messages may mention you
-		if (source == net.minecraft.client.multiplayer.chat.GuiMessageSource.PLAYER) {
-			com.nevin.marmalade.feature.AwayAlerts.onPlayerMessage(contents.getString());
-		} else if (source == net.minecraft.client.multiplayer.chat.GuiMessageSource.SYSTEM_SERVER) {
-			com.nevin.marmalade.feature.RestartCountdown.onServerMessage(contents.getString());
+		// server messages may announce a restart; player messages may mention you. Many servers send both the same way.
+		boolean fromServer = source == net.minecraft.client.multiplayer.chat.GuiMessageSource.SYSTEM_SERVER;
+		if (fromServer || source == net.minecraft.client.multiplayer.chat.GuiMessageSource.PLAYER) {
+			String text = contents.getString();
+			if (fromServer && com.nevin.marmalade.feature.PlayerChat.parse(text) == null) {
+				com.nevin.marmalade.feature.RestartCountdown.onServerMessage(text);
+			} else {
+				com.nevin.marmalade.feature.AwayAlerts.onPlayerMessage(text);
+			}
 		}
 		return ChatTweaks.decorate(contents, this);
 	}

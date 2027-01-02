@@ -45,7 +45,7 @@ public class MapLimitScreen extends Screen {
 	}
 
 	private EditBox box(int bx, int by, @Nullable EditBox old, String value, String label) {
-		EditBox box = new EditBox(font, bx, by, 70, 16, Component.literal(label));
+		EditBox box = new Ui.Box(font, bx, by, 70, 16, Component.literal(label));
 		box.setMaxLength(12);
 		box.setValue(old != null ? old.getValue() : value);
 		addRenderableWidget(box);
@@ -125,26 +125,26 @@ public class MapLimitScreen extends Screen {
 	public void extractRenderState(GuiGraphicsExtractor g) {
 		int lx = left();
 		int ty = top();
-		g.fill(lx, ty, lx + W, ty + H, 0xE0101010);
-		g.fill(lx, ty, lx + W, ty + 1, ACCENT);
-		g.text(font, Component.literal("Map Limit").withStyle(ChatFormatting.BOLD), lx + 10, ty + 10, 0xFFFFFFFF, false);
+		Ui.panel(g, lx, ty, W, H, 0xE0101010, ACCENT);
+		Ui.text(g, font, Component.literal("Map Limit").withStyle(ChatFormatting.BOLD), lx + 10, ty + 10, 0xFFFFFFFF, false);
 		String where = minecraft.level == null ? "Join a server or world first" : Waypoints.dimensionName(Waypoints.currentDimension(minecraft)) + ", this server only";
-		g.text(font, where, lx + W - 10 - font.width(where), ty + 10, 0xFF808080, false);
-		g.text(font, "Size", lx + 10, ty + 34, 0xFFA0A0A0, false);
-		g.text(font, "x", lx + 149, ty + 34, 0xFFA0A0A0, false);
-		g.text(font, "Centre X, Z", lx + 10, ty + 58, 0xFFA0A0A0, false);
+		Ui.text(g, font, where, lx + W - 10 - font.width(where), ty + 10, 0xFF808080, false);
+		Ui.text(g, font, "Size", lx + 10, ty + 34, 0xFFA0A0A0, false);
+		Ui.text(g, font, "x", lx + 149, ty + 34, 0xFFA0A0A0, false);
+		Ui.text(g, font, "Centre X, Z", lx + 10, ty + 58, 0xFFA0A0A0, false);
 		MapLimit.Limit limit = typed();
 		if (limit != null) {
-			g.text(font, "X from " + limit.minX() + " to " + limit.maxX(), lx + 10, ty + 82, 0xFFE0E3EA, false);
-			g.text(font, "Z from " + limit.minZ() + " to " + limit.maxZ(), lx + 10, ty + 94, 0xFFE0E3EA, false);
+			Ui.text(g, font, "X from " + limit.minX() + " to " + limit.maxX(), lx + 10, ty + 82, 0xFFE0E3EA, false);
+			Ui.text(g, font, "Z from " + limit.minZ() + " to " + limit.maxZ(), lx + 10, ty + 94, 0xFFE0E3EA, false);
 		} else if (sizeX.getValue().isBlank()) {
-			g.text(font, "Type the full width of the border, like 10000 or 10k", lx + 10, ty + 82, 0xFF808080, false);
+			Ui.text(g, font, "Type the border's full width, like 10k", lx + 10, ty + 82, 0xFF808080, false);
 		} else {
-			g.text(font, "Use whole numbers, " + MapLimit.MIN_SIZE + " blocks or more", lx + 10, ty + 82, 0xFFFF5555, false);
+			Ui.text(g, font, "Use whole numbers, " + MapLimit.MIN_SIZE + " blocks or more", lx + 10, ty + 82, 0xFFFF5555, false);
 		}
 		for (Button b : buttons()) {
-			g.fill(b.x(), b.y(), b.x() + b.w(), b.y() + 16, b.hit(g.mouseX(), g.mouseY()) ? 0xC0505050 : 0xC0303030);
-			g.centeredText(font, b.label(), b.x() + b.w() / 2, b.y() + 4, 0xFFFFFFFF);
+			boolean over = b.hit(g.mouseX(), g.mouseY());
+			Ui.button(g, b.x(), b.y(), b.w(), 16, over, over ? 0xC0505050 : 0xC0303030);
+			Ui.label(g, font, b.label(), b.x() + b.w() / 2, b.y() + 4, 0xFFFFFFFF);
 		}
 		super.extractRenderState(g);
 	}

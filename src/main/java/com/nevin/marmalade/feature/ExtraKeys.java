@@ -58,6 +58,41 @@ public final class ExtraKeys {
 		stale = true;
 	}
 
+	public static void clearAll() {
+		if (!saved().isEmpty()) {
+			saved().clear();
+			ConfigManager.save();
+			stale = true;
+		}
+	}
+
+	/** Names of the other actions on this key, main or extra; empty when there are none. */
+	public static String others(KeyMapping mapping, InputConstants.Key key) {
+		return names(mapping, key, true);
+	}
+
+	/** Names of the other actions that have this key as an extra key. */
+	public static String extraOthers(KeyMapping mapping, InputConstants.Key key) {
+		return names(mapping, key, false);
+	}
+
+	private static String names(KeyMapping mapping, InputConstants.Key key, boolean main) {
+		java.util.Set<String> names = new java.util.LinkedHashSet<>();
+		for (KeyMapping other : actionsFor(key)) {
+			if (other != mapping) {
+				names.add(net.minecraft.network.chat.Component.translatable(other.getName()).getString());
+			}
+		}
+		if (main) {
+			for (KeyMapping other : Minecraft.getInstance().options.keyMappings) {
+				if (other != mapping && other.saveString().equals(key.getName())) {
+					names.add(net.minecraft.network.chat.Component.translatable(other.getName()).getString());
+				}
+			}
+		}
+		return String.join(", ", names);
+	}
+
 	public static int count() {
 		int n = 0;
 		for (List<String> keys : saved().values()) {

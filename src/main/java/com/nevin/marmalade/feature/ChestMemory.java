@@ -5,10 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 import com.nevin.marmalade.Marmalade;
 import com.nevin.marmalade.config.ConfigManager;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import com.nevin.marmalade.config.SafeFile;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -76,6 +73,8 @@ public final class ChestMemory {
 	private static @Nullable BlockPos lastUsed;
 	private static long lastUsedAt;
 	private static @Nullable BlockPos openPos;
+	/** The container on screen that openPos belongs to. */
+	private static @Nullable AbstractContainerMenu openMenu;
 	private static int ticks;
 	public static @Nullable Highlight highlight;
 
@@ -89,16 +88,10 @@ public final class ChestMemory {
 	private static Map<String, Map<String, Stored>> data() {
 		if (data == null) {
 			data = new LinkedHashMap<>();
-			if (Files.isRegularFile(FILE)) {
-				try (Reader reader = Files.newBufferedReader(FILE, StandardCharsets.UTF_8)) {
-					Map<String, Map<String, Stored>> loaded = GSON.fromJson(reader, new TypeToken<Map<String, Map<String, Stored>>>() {
-					}.getType());
-					if (loaded != null) {
-						data.putAll(loaded);
-					}
-				} catch (Exception e) {
-					Marmalade.LOGGER.warn("Could not read {}", FILE, e);
-				}
+			Map<String, Map<String, Stored>> loaded = SafeFile.read(FILE, text -> GSON.fromJson(text, new TypeToken<Map<String, Map<String, Stored>>>() {
+			}.getType()));
+			if (loaded != null) {
+				data.putAll(loaded);
 			}
 		}
 		return data;
@@ -113,17 +106,8 @@ public final class ChestMemory {
 		data().forEach((context, chests) -> copy.put(context, new LinkedHashMap<>(chests)));
 		int save = SAVES.incrementAndGet();
 		MapStore.inBackground(() -> {
-			if (save != SAVES.get()) {
-				return; // a newer save is waiting
-			}
-			Path temp = FILE.resolveSibling(FILE.getFileName() + ".tmp");
-			try {
-				try (Writer writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
-					GSON.toJson(copy, writer);
-				}
-				Files.move(temp, FILE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-			} catch (Exception e) {
-				Marmalade.LOGGER.warn("Could not save {}", FILE, e);
+			if (save == SAVES.get()) { // otherwise a newer save is waiting
+				SafeFile.write(FILE, GSON.toJson(copy));
 			}
 		});
 	}
@@ -144,18 +128,30 @@ public final class ChestMemory {
 		lastUsedAt = System.currentTimeMillis();
 	}
 
-	/** A container screen opened: if it came from the block just clicked, remember that block. */
-	public static void onScreenOpened() {
-		openPos = lastUsed != null && System.currentTimeMillis() - lastUsedAt < 3000 ? lastUsed : null;
+	/** A container screen opened (or was laid out again): if it came from the block just clicked, remember that block. */
+	public static void onScreenOpened(AbstractContainerMenu menu) {
+		if (menu == openMenu) {
+			return; // the same container: the window was resized, or you're back from the recipe viewer
+		}
+		openMenu = null;
+		openPos = null;
+		// 0 is your own inventory, which says nothing about the block you clicked before
+		if (menu.containerId != 0 && lastUsed != null && System.currentTimeMillis() - lastUsedAt < 3000) {
+			openMenu = menu;
+			openPos = lastUsed;
+			lastUsed = null; // one click opens one container
+		}
 	}
 
 	/** A container screen closed: store what it held. */
 	public static void onScreenClosed(AbstractContainerMenu menu) {
 		BlockPos pos = openPos;
-		openPos = null;
 		Minecraft mc = Minecraft.getInstance();
-		if (!enabled() || pos == null || mc.level == null) {
+		if (!enabled() || pos == null || menu != openMenu || mc.level == null) {
 			return;
+		}
+		if (menu.getStateId() == 0 && menu.slots.stream().noneMatch(Slot::hasItem)) {
+			return; // closed before the server said what's inside
 		}
 		BlockEntity entity = mc.level.getBlockEntity(pos);
 		String dimension = Waypoints.currentDimension(mc);
@@ -194,10 +190,19 @@ public final class ChestMemory {
 		item.id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
 		item.count = stack.getCount();
 		item.nested = nested;
-		if (stack.has(DataComponents.CUSTOM_NAME)) {
-			item.name = stack.getHoverName().getString();
-		}
+		item.name = nameOf(stack);
 		stored.items.add(item);
+	}
+
+	/** What tells this stack apart from others of its item: its own name, which potion, or a book's enchantments. Null for plain items. */
+	private static @Nullable String nameOf(ItemStack stack) {
+		String name = stack.getHoverName().getString();
+		var book = stack.get(DataComponents.STORED_ENCHANTMENTS);
+		if (book != null && !book.isEmpty()) {
+			return name + ": " + String.join(", ", book.entrySet().stream()
+					.map(e -> net.minecraft.world.item.enchantment.Enchantment.getFullname(e.getKey(), e.getIntValue()).getString()).sorted().toList());
+		}
+		return name.equals(stack.getItem().getDefaultInstance().getHoverName().getString()) ? null : name;
 	}
 
 	/** Both halves of a double chest are stored as one, under the half with the lower coordinates. */
@@ -215,6 +220,10 @@ public final class ChestMemory {
 
 	/** Every two seconds: forget containers near you that are gone. */
 	public static void tick(Minecraft mc) {
+		if (openMenu != null && (mc.player == null || mc.player.containerMenu != openMenu)) {
+			openMenu = null;
+			openPos = null;
+		}
 		if (mc.level == null || mc.player == null || ++ticks % 40 != 0 || !enabled()) {
 			if (highlight != null && (System.currentTimeMillis() > highlight.until()
 					|| (mc.player != null && mc.player.blockPosition().distSqr(highlight.pos()) < 9))) {
@@ -261,6 +270,21 @@ public final class ChestMemory {
 		}
 	}
 
+	/** Test runs: a pretend chest in this dimension. */
+	public static void testPut(int x, int y, int z, ItemStack... items) {
+		Stored stored = new Stored();
+		stored.dimension = Waypoints.currentDimension(Minecraft.getInstance());
+		stored.x = x;
+		stored.y = y;
+		stored.z = z;
+		stored.block = "minecraft:chest";
+		stored.seen = System.currentTimeMillis() - 7_200_000;
+		for (ItemStack stack : items) {
+			add(stored, stack, false);
+		}
+		here().put("perf|" + x + "|" + z, stored);
+	}
+
 	public static void testClear() {
 		here().keySet().removeIf(key -> key.startsWith("perf|"));
 		save();
@@ -282,9 +306,29 @@ public final class ChestMemory {
 	}
 
 	public static List<Result> search(String query) {
-		Minecraft mc = Minecraft.getInstance();
 		String q = query.trim().toLowerCase(Locale.ROOT);
-		if (q.isEmpty() || mc.player == null) {
+		return q.isEmpty() ? List.of() : find((item, name) -> name.toLowerCase(Locale.ROOT).contains(q) || item.id.contains(q));
+	}
+
+	/** Everywhere there's more of exactly this. Chests last opened before names were kept still count, as they might have it. */
+	public static List<Result> more(ItemStack stack) {
+		String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+		String name = nameOf(stack);
+		return find((item, n) -> item.id.equals(id) && (name == null || item.name == null || item.name.equals(name)));
+	}
+
+	/** Plain items in every container, nearest first. */
+	public static Map<net.minecraft.world.item.Item, List<Location>> byItem() {
+		Map<net.minecraft.world.item.Item, List<Location>> items = new java.util.HashMap<>();
+		for (Result result : find((item, n) -> item.name == null)) {
+			BuiltInRegistries.ITEM.getOptional(Identifier.parse(result.id())).ifPresent(item -> items.put(item, result.locations()));
+		}
+		return items;
+	}
+
+	private static List<Result> find(java.util.function.BiPredicate<StoredItem, String> wanted) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null) {
 			return List.of();
 		}
 		String dimension = Waypoints.currentDimension(mc);
@@ -293,7 +337,7 @@ public final class ChestMemory {
 		for (Stored stored : here().values()) {
 			for (StoredItem item : stored.items) {
 				String name = item.name != null ? item.name : itemName(item.id);
-				if (!name.toLowerCase(Locale.ROOT).contains(q) && !item.id.contains(q)) {
+				if (!wanted.test(item, name)) {
 					continue;
 				}
 				String group = item.id + (item.name != null ? "|" + item.name : "");

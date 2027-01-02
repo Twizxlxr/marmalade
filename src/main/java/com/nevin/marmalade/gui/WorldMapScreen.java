@@ -28,6 +28,8 @@ public class WorldMapScreen extends Screen {
 	private double centerX;
 	private double centerZ;
 	private boolean dragged;
+	/** The layer picked in a roofed dimension, or null for the one you're in. */
+	private @Nullable Integer pickedLayer;
 
 	public WorldMapScreen(@Nullable Screen parent) {
 		super(Component.literal("World Map"));
@@ -96,11 +98,47 @@ public class WorldMapScreen extends Screen {
 		return (int) Math.round((worldZ - centerZ) * scale() + height / 2.0);
 	}
 
+	/** Test runs: what's shown now. */
+	public static int testZoom() {
+		return zoom;
+	}
+
+	public int testLayer() {
+		return layer();
+	}
+
+	private int layer() {
+		return pickedLayer != null && Minimap.layer() != MapStore.WHOLE ? pickedLayer : Minimap.layer();
+	}
+
+	/** The nearest layer above (1) or below (-1) the one shown that has a map, or null. */
+	private @Nullable Integer nextLayer(int way) {
+		int from = layer(), mine = Minimap.layer();
+		Integer best = null;
+		if (mine != MapStore.WHOLE) {
+			for (int i = -1; i < MapStore.layers().length; i++) {
+				int other = i < 0 ? mine : MapStore.layers()[i];
+				if ((other - from) * way > 0 && (best == null || (best - other) * way > 0)) {
+					best = other;
+				}
+			}
+		}
+		return best;
+	}
+
+	private void showLayer(@Nullable Integer next) {
+		if (next != null) {
+			pickedLayer = next == Minimap.layer() ? null : next;
+		}
+	}
+
 	private record Button(int x, int y, int w, String label, Runnable action) {
 		boolean hit(double mx, double my) {
 			return mx >= x && mx < x + w && my >= y && my < y + 14;
 		}
 	}
+
+	private static final String HIGHER = "Higher \u25B2", LOWER = "Lower \u25BC";
 
 	private java.util.List<Button> buttons() {
 		java.util.List<Button> list = new java.util.ArrayList<>();
@@ -113,7 +151,10 @@ public class WorldMapScreen extends Screen {
 				case "Centre" -> () -> {
 					centerX = minecraft.player.getX();
 					centerZ = minecraft.player.getZ();
+					pickedLayer = null;
 				};
+				case HIGHER -> () -> showLayer(nextLayer(1));
+				case LOWER -> () -> showLayer(nextLayer(-1));
 				case "Limit" -> () -> minecraft.gui.setScreen(new MapLimitScreen(this));
 				default -> XaeroImport::start;
 			};
@@ -141,26 +182,30 @@ public class WorldMapScreen extends Screen {
 		}
 
 		// top bar
-		g.fill(0, 0, width, 24, 0xC0101216);
+		Ui.bar(g, 0, 0, width, 24, 0xC0101216);
 		String where = Waypoints.dimensionName(Waypoints.currentDimension(minecraft));
 		String part = com.nevin.marmalade.feature.Place.part();
 		if (!part.isEmpty() && minecraft.getCurrentServer() != null) {
 			// a second server behind the same address, with a map of its own
 			where += " (" + part + ")";
 		}
-		g.text(font, Component.literal("World Map  \u00b7  " + where), 8, 8, 0xFFE0E3EA);
+		if (layer() != MapStore.WHOLE) {
+			int bottom = layer() * MapStore.LAYER;
+			where += "  \u00b7  Y " + bottom + " to " + (bottom + MapStore.LAYER - 1);
+		}
+		Ui.text(g, font, Component.literal("World Map  \u00b7  " + where), 8, 8, 0xFFE0E3EA);
 		for (Button b : buttons()) {
 			boolean hover = b.hit(mx, my);
-			g.fill(b.x(), b.y(), b.x() + b.w(), b.y() + 14, hover ? 0xFF4A6C99 : 0xFF3D5A80);
-			g.centeredText(font, Component.literal(b.label()), b.x() + b.w() / 2, b.y() + 3, 0xFFFFFFFF);
+			Ui.button(g, b.x(), b.y(), b.w(), 14, hover, hover ? 0xFF4A6C99 : 0xFF3D5A80);
+			Ui.label(g, font, Component.literal(b.label()), b.x() + b.w() / 2, b.y() + 3, 0xFFFFFFFF);
 		}
 		String status = XaeroImport.status();
 		if (!status.isEmpty()) {
-			g.text(font, Component.literal(status), 8 + font.width("World Map  \u00b7  " + where) + 14, 8, 0xFFF2B872);
+			Ui.text(g, font, Component.literal(status), 8 + font.width("World Map  \u00b7  " + where) + 14, 8, 0xFFF2B872);
 		}
 
 		// bottom bar
-		g.fill(0, height - 18, width, height, 0xC0101216);
+		Ui.bar(g, 0, height - 18, width, 18, 0xC0101216);
 		float s = scale();
 		String zoomText = s >= 1 ? Math.round(s) + "x" : "1:" + Math.round(1 / s);
 		String cursor = String.format(Locale.ROOT, "X %d   Z %d      Zoom %s", (int) Math.floor(worldX(mx)), (int) Math.floor(worldZ(my)), zoomText);
@@ -174,13 +219,13 @@ public class WorldMapScreen extends Screen {
 		if (other != null) {
 			cursor += "      \u2192 " + other;
 		}
-		g.text(font, Component.literal(cursor), 8, height - 13, 0xFFE0E3EA);
+		Ui.text(g, font, Component.literal(cursor), 8, height - 13, 0xFFE0E3EA);
 		String help = "Drag to move \u00b7 Scroll to zoom \u00b7 Right-click: new waypoint";
 		if (font.width(cursor) + font.width(help) + 24 > width) {
 			help = "Right-click: new waypoint";
 		}
 		if (font.width(cursor) + font.width(help) + 24 <= width) {
-			g.text(font, Component.literal(help), width - 8 - font.width(help), height - 13, 0xFF8A909C);
+			Ui.text(g, font, Component.literal(help), width - 8 - font.width(help), height - 13, 0xFF8A909C);
 		}
 		super.extractRenderState(g);
 	}
@@ -198,25 +243,54 @@ public class WorldMapScreen extends Screen {
 			r0z = Math.max(r0z, Math.floorDiv(limit.minZ(), MapStore.REGION));
 			r1z = Math.min(r1z, Math.floorDiv(limit.maxZ() - 1, MapStore.REGION));
 		}
-		for (int rx = r0x; rx <= r1x; rx++) {
-			for (int rz = r0z; rz <= r1z; rz++) {
-				int tint = com.nevin.marmalade.feature.Minimap.dayNightTint(minecraft);
-				// zoomed out: the small copies keep memory low however far you zoom
-				boolean small = scale() <= 0.25F;
-				MapStore.Region region = small ? MapStore.regionForLod(rx, rz) : MapStore.region(rx, rz);
-				Identifier texture = small ? MapStore.lodTexture(minecraft, region) : MapStore.texture(minecraft, region);
-				int size = small ? MapStore.LOD : MapStore.REGION;
-				int x0 = screenX(rx * (double) MapStore.REGION);
-				int z0 = screenY(rz * (double) MapStore.REGION);
-				int x1 = screenX((rx + 1) * (double) MapStore.REGION);
-				int z1 = screenY((rz + 1) * (double) MapStore.REGION);
-				if (texture == null) {
-					// still loading: a faint tile so the map doesn't look broken
-					g.fill(x0 + 1, z0 + 1, x1 - 1, z1 - 1, 0xFF15171C);
-					continue;
+		// from the middle outwards, so what you're looking at loads first
+		int cx = Math.clamp(Math.floorDiv((int) Math.floor(centerX), MapStore.REGION), r0x, Math.max(r0x, r1x));
+		int cz = Math.clamp(Math.floorDiv((int) Math.floor(centerZ), MapStore.REGION), r0z, Math.max(r0z, r1z));
+		int rings = Math.max(Math.max(cx - r0x, r1x - cx), Math.max(cz - r0z, r1z - cz));
+		int tint = Minimap.dayNightTint(minecraft);
+		int glow = Minimap.glowTint(minecraft);
+		int layer = layer();
+		for (int ring = 0; ring <= rings; ring++) {
+			for (int rx = Math.max(r0x, cx - ring); rx <= Math.min(r1x, cx + ring); rx++) {
+				boolean side = Math.abs(rx - cx) == ring;
+				for (int rz = cz - ring; rz <= cz + ring; rz += side || ring == 0 ? 1 : 2 * ring) {
+					if (rz >= r0z && rz <= r1z) {
+						if (layer != MapStore.WHOLE) {
+							// what's known of the other layers, darker, where this one has nothing
+							drawRegion(g, MapStore.WHOLE, rx, rz, 0xFF666666, 0);
+						}
+						drawRegion(g, layer, rx, rz, tint, glow);
+					}
 				}
-				g.blit(GuiPipeline.TEXTURED, texture, x0, z0, 0, 0, x1 - x0, z1 - z0, size, size, size, size, tint);
 			}
+		}
+	}
+
+	private void drawRegion(GuiGraphicsExtractor g, int layer, int rx, int rz, int tint, int glow) {
+		// zoomed out: the small copies keep memory low however far you zoom
+		boolean small = scale() <= 0.25F;
+		MapStore.Region region = small ? MapStore.regionForLod(layer, rx, rz) : MapStore.region(layer, rx, rz);
+		if (region.empty) {
+			return;
+		}
+		Identifier texture = small ? MapStore.lodTexture(minecraft, region) : MapStore.texture(minecraft, region);
+		int size = small ? MapStore.LOD : MapStore.REGION;
+		int x0 = screenX(rx * (double) MapStore.REGION);
+		int z0 = screenY(rz * (double) MapStore.REGION);
+		int x1 = screenX((rx + 1) * (double) MapStore.REGION);
+		int z1 = screenY((rz + 1) * (double) MapStore.REGION);
+		if (texture == null) {
+			// still loading: a faint tile so the map doesn't look broken
+			if (layer == MapStore.WHOLE) {
+				g.fill(x0 + 1, z0 + 1, x1 - 1, z1 - 1, 0xFF15171C);
+			}
+			return;
+		}
+		g.blit(GuiPipeline.TEXTURED, texture, x0, z0, 0, 0, x1 - x0, z1 - z0, size, size, size, size, tint);
+		// at night, what torches and lamps light up
+		Identifier light = glow == 0 ? null : MapStore.glowTexture(minecraft, region, small);
+		if (light != null) {
+			g.blit(GuiPipeline.TEXTURED, light, x0, z0, 0, 0, x1 - x0, z1 - z0, size, size, size, size, glow);
 		}
 	}
 
@@ -242,8 +316,26 @@ public class WorldMapScreen extends Screen {
 
 	/** Where you've walked this session: a faint dotted line. */
 	private void drawTrail(GuiGraphicsExtractor g) {
+		if (!com.nevin.marmalade.feature.Trail.enabled()) {
+			return;
+		}
+		TrailView view = new TrailView(centerX, centerZ, zoom, width, height, com.nevin.marmalade.feature.Trail.version());
+		if (!view.equals(trailView)) {
+			trailView = view;
+			layOutTrail();
+		}
+		com.nevin.marmalade.hud.Dots.draw(g, trailDots, scale() >= 2 ? 2 : 1, 0xC0FFE27A);
+	}
+
+	/** What the trail's dots were last worked out for; they only move when the map does. */
+	private record TrailView(double x, double z, int zoom, int width, int height, int version) {
+	}
+
+	private @Nullable TrailView trailView;
+	private float[] trailDots = {};
+
+	private void layOutTrail() {
 		double[] prev = null;
-		int size = scale() >= 2 ? 2 : 1;
 		walked.clear();
 		for (double[] p : com.nevin.marmalade.feature.Trail.here(minecraft)) {
 			if (Double.isNaN(p[0])) {
@@ -273,23 +365,32 @@ public class WorldMapScreen extends Screen {
 			prev[0] = x1;
 			prev[1] = y1;
 		}
-		trail.draw(g, size, 0xC0FFE27A);
+		trailDots = trail.take();
 	}
 
 	private final com.nevin.marmalade.hud.Dots trail = new com.nevin.marmalade.hud.Dots();
 	/** Screen pixels that already have a trail dot this frame. */
 	private final java.util.BitSet walked = new java.util.BitSet();
 
-	private String[] labels;
-	private long labelsAt;
+	private long lookedAt;
 
-	/** The buttons on offer; looking for Xaero data reads the disk, so only twice a second. */
-	private String[] labels() {
+	/** The buttons on offer. */
+	private java.util.List<String> labels() {
 		long now = System.currentTimeMillis();
-		if (labels == null || now - labelsAt > 500) {
-			labelsAt = now;
-			labels = XaeroImport.available() ? new String[] {"Close", "Centre", "Limit", XaeroImport.recolour() ? "Redo Xaero Import" : "Import Xaero Map"}
-					: new String[] {"Close", "Centre", "Limit"};
+		if (now - lookedAt > 500) {
+			lookedAt = now;
+			XaeroImport.look();
+			MapStore.lookForLayers();
+		}
+		java.util.List<String> labels = new java.util.ArrayList<>(java.util.List.of("Close", "Centre", "Limit"));
+		if (nextLayer(1) != null) {
+			labels.add(HIGHER);
+		}
+		if (nextLayer(-1) != null) {
+			labels.add(LOWER);
+		}
+		if (XaeroImport.offer() != XaeroImport.Offer.NONE) {
+			labels.add(XaeroImport.offer() == XaeroImport.Offer.REDO ? "Redo Xaero Import" : "Import Xaero Map");
 		}
 		return labels;
 	}
@@ -351,7 +452,7 @@ public class WorldMapScreen extends Screen {
 		// other players near you, as their faces
 		if (com.nevin.marmalade.config.ConfigManager.get().minimap.players && minecraft.level != null) {
 			for (var other : minecraft.level.players()) {
-				if (other == minecraft.player || other.isInvisibleTo(minecraft.player)) {
+				if (!Minimap.shows(minecraft, other)) {
 					continue;
 				}
 				int x = screenX(other.getX());
@@ -378,8 +479,8 @@ public class WorldMapScreen extends Screen {
 			int w = font.width(hoverName) + 8;
 			// to the left of the marker when it wouldn't fit on the right
 			int left = hx + 8 + w > width - 4 ? hx - 8 - w : hx + 8;
-			g.fill(left, hy - 6, left + w, hy + 7, 0xE0101216);
-			g.text(font, Component.literal(hoverName), left + 4, hy - 3, 0xFFFFFFFF);
+			Ui.bar(g, left, hy - 6, w, 13, 0xE0101216);
+			Ui.text(g, font, Component.literal(hoverName), left + 4, hy - 3, 0xFFFFFFFF);
 		}
 	}
 
@@ -441,6 +542,9 @@ public class WorldMapScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+		if (scrollY == 0) {
+			return true; // sideways
+		}
 		// zoom around the cursor
 		double wx = worldX(mx);
 		double wz = worldZ(my);
@@ -454,6 +558,10 @@ public class WorldMapScreen extends Screen {
 	public boolean keyPressed(KeyEvent event) {
 		if (Keybinds.WORLD_MAP.matches(event)) {
 			onClose();
+			return true;
+		}
+		if (event.key() == InputConstants.KEY_PAGEUP || event.key() == InputConstants.KEY_PAGEDOWN) {
+			showLayer(nextLayer(event.key() == InputConstants.KEY_PAGEUP ? 1 : -1));
 			return true;
 		}
 		return super.keyPressed(event);

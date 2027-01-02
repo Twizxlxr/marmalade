@@ -87,7 +87,7 @@ public final class AuditRunner {
 					// wait for the world to load
 					if (mc.level != null && mc.player != null && mc.gui.screen() == null) {
 						if (inStage() > 20) {
-							next(3);
+							next(Integer.getInteger("marmalade.auditPart", 0) == 3 ? 21 : 3);
 						}
 					} else {
 						stageStart = ticks;
@@ -102,6 +102,18 @@ public final class AuditRunner {
 				}
 				case 3 -> {
 					recipes(mc);
+					if (Integer.getInteger("marmalade.auditPart", 0) == 2) {
+						next(20);
+						return;
+					}
+					if (Integer.getInteger("marmalade.auditPart", 0) == 5) {
+						next(23);
+						return;
+					}
+					if (Integer.getInteger("marmalade.auditPart", 0) == 4) {
+						next(22);
+						return;
+					}
 					spriteCheck(mc);
 					mc.player.connection.sendCommand("give @s minecraft:diamond_sword");
 					mc.player.connection.sendCommand("give @s minecraft:diamond_pickaxe[damage=1555]");
@@ -142,6 +154,26 @@ public final class AuditRunner {
 					}
 				}
 				case 10 -> lookAtScenes(mc);
+				case 21 -> {
+					if (AuditFixes.terrain(mc, inStage() - 1)) {
+						next(6);
+					}
+				}
+				case 23 -> {
+					if (AuditThemes.tick(mc, inStage() - 1)) {
+						next(6);
+					}
+				}
+				case 22 -> {
+					if (AuditMenus.tick(mc, inStage() - 1)) {
+						next(6);
+					}
+				}
+				case 20 -> {
+					if (AuditFixes.tick(mc, inStage() - 1)) {
+						next(6);
+					}
+				}
 				case 7 -> {
 					// the last screens: a message screen, then "Connecting" to an address that never answers
 					if (inStage() == 5) {
@@ -159,6 +191,30 @@ public final class AuditRunner {
 					} else if (inStage() == 100) {
 						shot(mc, "connecting");
 					} else if (inStage() == 105) {
+						var servers = com.nevin.marmalade.config.ConfigManager.get().serverList;
+						servers.joinName = servers.joinAddress = "";
+						mc.gui.setScreen(new net.minecraft.client.gui.screens.TitleScreen());
+					} else if (inStage() == 115) {
+						shot(mc, "title_unset");
+						joinButton(mc).onPress(null);
+					} else if (inStage() == 125) {
+						shot(mc, "title_setup");
+						var setup = (com.nevin.marmalade.gui.JoinButtonScreen) mc.gui.screen();
+						boolean refused = !setup.testSave("Bad", "not an address:99999999");
+						// nothing listens there, so this can't reach anyone
+						setup.testSave("Test Server", "127.0.0.1:1");
+						var settings = com.nevin.marmalade.config.ConfigManager.get().serverList;
+						Marmalade.LOGGER.info("SELFTEST join button setup: bad address refused {}, saved {} {} -> {}", refused, settings.joinName, settings.joinAddress,
+								refused && settings.joinAddress.equals("127.0.0.1:1") && mc.gui.screen() instanceof net.minecraft.client.gui.screens.TitleScreen ? "PASS" : "FAIL");
+					} else if (inStage() == 135) {
+						shot(mc, "title_set");
+						var join = joinButton(mc);
+						String label = join.getMessage().getString();
+						mc.options.skipMultiplayerWarning = true;
+						join.onPress(null);
+						Marmalade.LOGGER.info("SELFTEST join button: \"{}\" at {} {} wide {}, opens {} -> {}", label, join.getX(), join.getY(), join.getWidth(), mc.gui.screen(),
+								label.equals("Join Test Server") && join.getWidth() == 98 && mc.gui.screen() instanceof net.minecraft.client.gui.screens.ConnectScreen ? "PASS" : "FAIL");
+					} else if (inStage() == 150) {
 						Marmalade.LOGGER.info("AUDIT SCREENS DRAWN");
 						mc.stop();
 					}
@@ -173,7 +229,12 @@ public final class AuditRunner {
 	}
 
 	/** Saves a screenshot to run/screenshots/audit/ for checking layouts by eye. */
-	private static void shot(Minecraft mc, String name) {
+	private static net.minecraft.client.gui.components.Button joinButton(Minecraft mc) {
+		return mc.gui.screen().children().stream().filter(c -> c instanceof net.minecraft.client.gui.components.Button b && b.getMessage().getString().startsWith("Join "))
+				.map(net.minecraft.client.gui.components.Button.class::cast).findFirst().orElseThrow();
+	}
+
+	static void shot(Minecraft mc, String name) {
 		java.io.File folder = new java.io.File(mc.gameDirectory, "screenshots/audit");
 		folder.mkdirs();
 		net.minecraft.client.Screenshot.grab(folder, name + ".png", mc.gameRenderer.mainRenderTarget(), 1, message -> {
@@ -426,7 +487,15 @@ public final class AuditRunner {
 				}
 				case 46 -> {
 					String open = mc.gui.screen() == null ? "nothing" : mc.gui.screen().getClass().getSimpleName();
+					// resize the window and look at a recipe while it's open, and open your own inventory right after
+					if (mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> chestScreen) {
+						chestScreen.resize(chestScreen.width - 40, chestScreen.height - 20);
+						mc.gui.setScreen(new RecipeScreen(chestScreen, new ItemStack(Items.TORCH)));
+						mc.gui.screen().onClose();
+					}
 					mc.player.closeContainer();
+					mc.gui.setScreen(new InventoryScreen(mc.player));
+					mc.gui.setScreen(null);
 					var found = com.nevin.marmalade.feature.ChestMemory.search("diamond");
 					int total = found.stream().mapToInt(com.nevin.marmalade.feature.ChestMemory.Result::total).sum();
 					Marmalade.LOGGER.info("SELFTEST chest memory: opened {} diamonds found={} -> {}", open, total, total == 23 ? "PASS" : "FAIL");
@@ -476,7 +545,7 @@ public final class AuditRunner {
 					}
 					Marmalade.LOGGER.info("SELFTEST extra keys: click={} down={} matches={} main={} -> {}", clicked, down, matches, mainStill,
 							clicked && down && matches && mainStill ? "PASS" : "FAIL");
-					mc.gui.setScreen(new com.nevin.marmalade.gui.ExtraKeysScreen(null));
+					mc.gui.setScreen(new net.minecraft.client.gui.screens.options.controls.KeyBindsScreen(null, mc.options));
 				}
 				case 52 -> {
 					com.nevin.marmalade.feature.ExtraKeys.set(mc.options.keyDrop, 0, com.mojang.blaze3d.platform.InputConstants.UNKNOWN);
@@ -538,7 +607,7 @@ public final class AuditRunner {
 					ConfigManager.get().waypoints.deathMarkers.keySet().removeIf(k -> k.contains("example.net"));
 					com.nevin.marmalade.gui.SettingsScreen.presetSearch("");
 					ConfigManager.get().outline.mode = com.nevin.marmalade.config.ModConfig.OutlineMode.RAINBOW;
-					next(7);
+					next(Integer.getInteger("marmalade.auditPart", 0) == 0 ? 20 : 7);
 					return;
 				}
 			}
@@ -577,14 +646,14 @@ public final class AuditRunner {
 
 	/** Files written in the background really arrive, whole, and a dimension's map comes back after leaving it. */
 	private static void backgroundSaveTest(Minecraft mc) {
-		var region = com.nevin.marmalade.feature.MapStore.region(mc.player.getBlockX() >> 9, mc.player.getBlockZ() >> 9);
+		var region = com.nevin.marmalade.feature.MapStore.region(com.nevin.marmalade.feature.MapStore.WHOLE, mc.player.getBlockX() >> 9, mc.player.getBlockZ() >> 9);
 		int[] pixels = region.pixels;
 		int[] before = pixels == null ? null : pixels.clone();
 		String context = com.nevin.marmalade.feature.Place.context(), dimension = com.nevin.marmalade.feature.Waypoints.currentDimension(mc);
 		com.nevin.marmalade.feature.MapStore.testDirty();
 		com.nevin.marmalade.feature.MapStore.use("audit", "elsewhere");
 		com.nevin.marmalade.feature.MapStore.use(context, dimension);
-		var again = com.nevin.marmalade.feature.MapStore.region(region.rx, region.rz);
+		var again = com.nevin.marmalade.feature.MapStore.region(region.layer, region.rx, region.rz);
 		com.nevin.marmalade.feature.ChestMemory.testFill(3);
 		com.nevin.marmalade.feature.ChestMemory.testSave();
 		com.nevin.marmalade.feature.MapStore.flush();
@@ -778,11 +847,11 @@ public final class AuditRunner {
 		LevelSettings settings = new LevelSettings("marmalade-test", GameType.CREATIVE,
 				new LevelSettings.DifficultySettings(Difficulty.PEACEFUL, false, false), true, WorldDataConfiguration.DEFAULT);
 		mc.createWorldOpenFlows().createFreshLevel("marmalade-test-" + System.currentTimeMillis(), settings,
-				new WorldOptions(1L, false, false), WorldPresets::createTestWorldDimensions, null);
+				new WorldOptions(1L, false, false), Integer.getInteger("marmalade.auditPart", 0) == 3 ? WorldPresets::createNormalWorldDimensions : WorldPresets::createTestWorldDimensions, null);
 	}
 
 	private static void recipes(Minecraft mc) {
-		RecipeIndex.ensureLoaded(mc);
+		RecipeIndex.await(mc);
 		ItemStack swiftness = PotionContents.createItemStack(Items.POTION, Potions.SWIFTNESS);
 		recipeItems = List.of(
 				new ItemStack(Items.CRAFTING_TABLE),   // shaped

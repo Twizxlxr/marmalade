@@ -21,6 +21,9 @@ public final class ChatTweaks {
 	/** The message as the server sent it, for each decorated chat line (used for copying and stacking). */
 	private static final Map<Component, Component> ORIGINAL = Collections.synchronizedMap(new WeakHashMap<>());
 
+	/** Times and dividers: quieter than the message, but readable on the see-through chat background. */
+	public static final int QUIET = 0x9E9E9E;
+
 	private static @Nullable String lastKey;
 	private static @Nullable Component lastShown;
 	private static int lastCount;
@@ -54,7 +57,7 @@ public final class ChatTweaks {
 			shown = Component.empty().append(contents).append(Component.literal(" (x" + count + ")").withStyle(ChatFormatting.GRAY));
 		}
 		if (config.timestamps) {
-			shown = Component.empty().append(Component.literal("[" + time() + "] ").withStyle(ChatFormatting.DARK_GRAY)).append(shown);
+			shown = Component.empty().append(Component.literal("[" + time() + "] ").withColor(QUIET)).append(shown);
 		}
 		if (shown != contents) {
 			ORIGINAL.put(shown, contents);

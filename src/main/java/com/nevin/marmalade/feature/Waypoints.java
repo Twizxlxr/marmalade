@@ -6,6 +6,7 @@ import com.google.gson.reflect.TypeToken;
 import com.nevin.marmalade.Marmalade;
 import com.nevin.marmalade.config.ConfigManager;
 import com.nevin.marmalade.config.ModConfig;
+import com.nevin.marmalade.config.SafeFile;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -13,13 +14,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
-import java.io.IOException;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -85,32 +80,17 @@ public final class Waypoints {
 		if (data == null) {
 			com.nevin.marmalade.config.ConfigManager.get(); // moves files from the mod's old names over first
 			data = new LinkedHashMap<>();
-			if (Files.isRegularFile(FILE)) {
-				try (Reader reader = Files.newBufferedReader(FILE, StandardCharsets.UTF_8)) {
-					Map<String, List<Waypoint>> loaded = GSON.fromJson(reader, new TypeToken<LinkedHashMap<String, List<Waypoint>>>() {
-					}.getType());
-					if (loaded != null) {
-						data.putAll(loaded);
-					}
-				} catch (Exception e) {
-					Marmalade.LOGGER.error("Could not read {}", FILE, e);
-				}
+			Map<String, List<Waypoint>> loaded = SafeFile.read(FILE, text -> GSON.fromJson(text, new TypeToken<LinkedHashMap<String, List<Waypoint>>>() {
+			}.getType()));
+			if (loaded != null) {
+				data.putAll(loaded);
 			}
 		}
 		return data;
 	}
 
 	public static void save() {
-		try {
-			Files.createDirectories(FILE.getParent());
-			Path tmp = FILE.resolveSibling(Marmalade.ID + "-waypoints.json.tmp");
-			try (Writer writer = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
-				GSON.toJson(data(), writer);
-			}
-			Files.move(tmp, FILE, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-		} catch (IOException e) {
-			Marmalade.LOGGER.error("Could not save {}", FILE, e);
-		}
+		SafeFile.write(FILE, GSON.toJson(data()));
 	}
 
 	/** All waypoints for the server or world you are in, every dimension. */

@@ -5,16 +5,13 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 import com.nevin.marmalade.Marmalade;
 import com.nevin.marmalade.config.ConfigManager;
+import com.nevin.marmalade.config.SafeFile;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 import org.jspecify.annotations.Nullable;
 
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -64,27 +61,17 @@ public final class PortalMemory {
 	private static Map<String, List<Portal>> data() {
 		if (data == null) {
 			data = new LinkedHashMap<>();
-			if (Files.isRegularFile(FILE)) {
-				try (Reader reader = Files.newBufferedReader(FILE, StandardCharsets.UTF_8)) {
-					Map<String, List<Portal>> loaded = GSON.fromJson(reader, new TypeToken<Map<String, List<Portal>>>() {
-					}.getType());
-					if (loaded != null) {
-						data.putAll(loaded);
-					}
-				} catch (Exception e) {
-					Marmalade.LOGGER.warn("Could not read {}", FILE, e);
-				}
+			Map<String, List<Portal>> loaded = SafeFile.read(FILE, text -> GSON.fromJson(text, new TypeToken<Map<String, List<Portal>>>() {
+			}.getType()));
+			if (loaded != null) {
+				data.putAll(loaded);
 			}
 		}
 		return data;
 	}
 
 	private static void save() {
-		try (Writer writer = Files.newBufferedWriter(FILE, StandardCharsets.UTF_8)) {
-			GSON.toJson(data(), writer);
-		} catch (Exception e) {
-			Marmalade.LOGGER.warn("Could not save {}", FILE, e);
-		}
+		SafeFile.write(FILE, GSON.toJson(data()));
 	}
 
 	/** Portals remembered for this server or world. */

@@ -6,10 +6,12 @@ import com.mojang.serialization.JsonOps;
 import com.nevin.marmalade.Marmalade;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Holder;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.packs.VanillaPackResources;
 import net.minecraft.server.packs.repository.ServerPacksSource;
+import net.minecraft.util.Util;
 import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -19,22 +21,31 @@ import net.minecraft.world.item.crafting.BrewingRecipe;
 import net.minecraft.world.item.crafting.PotionIngredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.display.FurnaceRecipeDisplay;
 import net.minecraft.world.item.crafting.display.RecipeDisplay;
+import net.minecraft.world.item.crafting.display.ShapedCraftingRecipeDisplay;
+import net.minecraft.world.item.crafting.display.ShapelessCraftingRecipeDisplay;
+import net.minecraft.world.item.crafting.display.SlotDisplay;
 import net.minecraft.world.item.crafting.display.SlotDisplayContext;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.item.crafting.display.SmithingRecipeDisplay;
+import net.minecraft.world.item.crafting.display.StonecutterRecipeDisplay;
+import org.jspecify.annotations.Nullable;
 
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Vanilla recipes only, read from the recipe files bundled inside the game itself (servers no
- * longer send players the full recipe list). Loaded once per world, indexed by result item.
+ * longer send players the full recipe list). Read in the background as you join, so opening the
+ * first recipe doesn't freeze the game; indexed by what they make and by what they need.
  */
 public final class RecipeIndex {
 	/** One way to make something. Either a recipe-book display, or a brewing recipe. */
@@ -45,9 +56,18 @@ public final class RecipeIndex {
 	public record Brewing(List<ItemStack> input, List<ItemStack> reagent, ItemStack output) {
 	}
 
-	private static final Map<Item, List<Entry>> BY_ITEM = new HashMap<>();
-	private static Object loadedFor;
-	private static int count;
+	/** Everything read for one connection; never changed once it's finished. */
+	private static final class Index {
+		final Map<Item, List<Entry>> makes = new HashMap<>();
+		final Map<Item, List<Entry>> needs = new HashMap<>();
+		int count;
+	}
+
+	/** The connection the recipes are read for. */
+	private static volatile @Nullable Object wanted;
+	/** The finished index, or null while it's being read. */
+	private static volatile @Nullable Index index;
+	private static CompletableFuture<Void> reading = CompletableFuture.completedFuture(null);
 
 	private RecipeIndex() {
 	}
@@ -56,18 +76,47 @@ public final class RecipeIndex {
 		return SlotDisplayContext.fromLevel(mc.level);
 	}
 
-	/** Loads the recipes the first time they are needed in this world. */
-	public static void ensureLoaded(Minecraft mc) {
-		if (mc.level == null || loadedFor == mc.getConnection()) {
+	/** Starts reading the recipes for this world or server, if that hasn't been done yet. */
+	public static void prepare(Minecraft mc) {
+		Object connection = mc.level == null ? null : mc.getConnection();
+		if (connection == wanted) {
 			return;
 		}
-		loadedFor = mc.getConnection();
-		BY_ITEM.clear();
-		count = 0;
+		wanted = connection;
+		index = null;
+		if (connection == null) {
+			return;
+		}
+		RegistryAccess registries = mc.level.registryAccess();
+		ContextMap context = context(mc);
+		reading = CompletableFuture.runAsync(() -> {
+			Index built = new Index();
+			try {
+				read(built, registries, context);
+			} catch (RuntimeException e) {
+				Marmalade.LOGGER.error("Could not read the built-in recipes", e);
+			}
+			if (wanted == connection) {
+				index = built;
+			}
+		}, Util.nonCriticalIoPool());
+	}
+
+	/** Have the recipes been read? */
+	public static boolean ready() {
+		return index != null;
+	}
+
+	/** Test runs: waits until the recipes are there. */
+	public static void await(Minecraft mc) {
+		prepare(mc);
+		reading.join();
+	}
+
+	private static void read(Index index, RegistryAccess registries, ContextMap context) {
 		long start = System.nanoTime();
 		int failed = 0;
-		RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, mc.level.registryAccess());
-		ContextMap context = context(mc);
+		RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, registries);
 		List<Recipe<?>> recipes = new ArrayList<>();
 		try {
 			VanillaPackResources pack = ServerPacksSource.createVanillaPackSource();
@@ -90,40 +139,58 @@ public final class RecipeIndex {
 		}
 		for (Recipe<?> recipe : recipes) {
 			try {
-				add(recipe, context);
+				add(index, recipe, context);
 			} catch (RuntimeException e) {
 				failed++;
 			}
 		}
-		Marmalade.LOGGER.info("Recipe viewer: {} vanilla recipes for {} items ({} skipped) in {} ms",
-				count, BY_ITEM.size(), failed, (System.nanoTime() - start) / 1_000_000);
+		Marmalade.LOGGER.info("Recipe viewer: {} vanilla recipes for {} items ({} skipped), read in the background in {} ms",
+				index.count, index.makes.size(), failed, (System.nanoTime() - start) / 1_000_000);
 	}
 
-	private static void add(Recipe<?> recipe, ContextMap context) {
+	private static void add(Index index, Recipe<?> recipe, ContextMap context) {
 		if (recipe instanceof BrewingRecipe brewing) {
 			ItemStack output = brewing.getOutput().create();
 			Brewing b = new Brewing(stacks(brewing.getInput()), stacks(brewing.getReagent()), output);
-			put(new Entry("Brewing Stand", null, b, List.of(output)));
+			put(index, new Entry("Brewing Stand", null, b, List.of(output)), context);
 			return;
 		}
 		String type = typeName(recipe.getType());
 		for (RecipeDisplay display : recipe.display()) {
 			List<ItemStack> results = display.result().resolveForStacks(context);
 			if (!results.isEmpty()) {
-				put(new Entry(type, display, null, results));
+				put(index, new Entry(type, display, null, results), context);
 			}
 		}
 	}
 
-	private static void put(Entry entry) {
-		count++;
-		LinkedHashMap<Item, Boolean> items = new LinkedHashMap<>();
-		for (ItemStack stack : entry.results()) {
-			items.put(stack.getItem(), true);
+	private static void put(Index index, Entry entry, ContextMap context) {
+		index.count++;
+		Set<Item> made = new LinkedHashSet<>();
+		entry.results().forEach(stack -> made.add(stack.getItem()));
+		made.forEach(item -> index.makes.computeIfAbsent(item, k -> new ArrayList<>()).add(entry));
+		Set<Item> used = new LinkedHashSet<>();
+		if (entry.brewing() != null) {
+			entry.brewing().input().forEach(stack -> used.add(stack.getItem()));
+			entry.brewing().reagent().forEach(stack -> used.add(stack.getItem()));
+		} else {
+			for (SlotDisplay ingredient : ingredients(entry.display())) {
+				ingredient.resolveForStacks(context).forEach(stack -> used.add(stack.getItem()));
+			}
 		}
-		for (Item item : items.keySet()) {
-			BY_ITEM.computeIfAbsent(item, k -> new ArrayList<>()).add(entry);
-		}
+		used.forEach(item -> index.needs.computeIfAbsent(item, k -> new ArrayList<>()).add(entry));
+	}
+
+	/** What goes into a recipe, leaving out furnace fuel (or everything that burns would be "used in" all of them). */
+	static List<SlotDisplay> ingredients(RecipeDisplay display) {
+		return switch (display) {
+			case ShapedCraftingRecipeDisplay shaped -> shaped.ingredients();
+			case ShapelessCraftingRecipeDisplay shapeless -> shapeless.ingredients();
+			case FurnaceRecipeDisplay furnace -> List.of(furnace.ingredient());
+			case StonecutterRecipeDisplay cutter -> List.of(cutter.input());
+			case SmithingRecipeDisplay smithing -> List.of(smithing.template(), smithing.base(), smithing.addition());
+			default -> List.of();
+		};
 	}
 
 	/** Every stack a brewing input or reagent accepts (each potion as its own stack). */
@@ -166,7 +233,8 @@ public final class RecipeIndex {
 	 * (Swiftness shows Swiftness recipes, not every potion).
 	 */
 	public static List<Entry> recipesFor(ItemStack stack) {
-		List<Entry> all = BY_ITEM.getOrDefault(stack.getItem(), List.of());
+		Index index = RecipeIndex.index;
+		List<Entry> all = index == null ? List.of() : index.makes.getOrDefault(stack.getItem(), List.of());
 		if (!stack.has(DataComponents.POTION_CONTENTS)) {
 			return all;
 		}
@@ -176,7 +244,14 @@ public final class RecipeIndex {
 		return exact.isEmpty() ? all : exact;
 	}
 
-	public static boolean hasRecipe(ItemStack stack) {
-		return !recipesFor(stack).isEmpty();
+	/** Everything this stack is an ingredient of. A potion only counts for the brewing recipes that take that potion. */
+	public static List<Entry> usesOf(ItemStack stack) {
+		Index index = RecipeIndex.index;
+		List<Entry> all = index == null ? List.of() : index.needs.getOrDefault(stack.getItem(), List.of());
+		if (!stack.has(DataComponents.POTION_CONTENTS)) {
+			return all;
+		}
+		return all.stream().filter(e -> e.brewing() == null
+				|| e.brewing().input().stream().anyMatch(in -> ItemStack.isSameItemSameComponents(in, stack))).toList();
 	}
 }

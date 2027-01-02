@@ -9,12 +9,8 @@ import com.nevin.marmalade.Marmalade;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 
 /** Loads and saves config/marmalade.json. Missing or unknown entries fall back to defaults. */
 public final class ConfigManager {
@@ -38,22 +34,16 @@ public final class ConfigManager {
 	public static void load() {
 		loaded = true;
 		moveOldFiles();
-		if (Files.isRegularFile(FILE)) {
-			try (Reader reader = Files.newBufferedReader(FILE, StandardCharsets.UTF_8)) {
-				JsonElement tree = JsonParser.parseReader(reader);
-				if (tree.isJsonObject()) {
-					config = merge(tree.getAsJsonObject());
-					renameExtraKeys(config);
-				}
-			} catch (Exception e) {
-				Marmalade.LOGGER.error("Could not read {}, using defaults", FILE, e);
-				try {
-					Files.copy(FILE, FILE.resolveSibling(Marmalade.ID + ".json.broken"), StandardCopyOption.REPLACE_EXISTING);
-				} catch (IOException ignored) {
-				}
-				config = new ModConfig();
+		ModConfig saved = SafeFile.read(FILE, text -> {
+			JsonElement tree = JsonParser.parseString(text);
+			if (!tree.isJsonObject()) {
+				return null;
 			}
-		}
+			ModConfig read = merge(tree.getAsJsonObject());
+			renameExtraKeys(read);
+			return read;
+		});
+		config = saved == null ? new ModConfig() : saved;
 		save();
 	}
 
@@ -94,16 +84,7 @@ public final class ConfigManager {
 	}
 
 	public static void save() {
-		try {
-			Files.createDirectories(FILE.getParent());
-			Path tmp = FILE.resolveSibling(Marmalade.ID + ".json.tmp");
-			try (Writer writer = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
-				GSON.toJson(config, writer);
-			}
-			Files.move(tmp, FILE, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-		} catch (IOException e) {
-			Marmalade.LOGGER.error("Could not save {}", FILE, e);
-		}
+		SafeFile.write(FILE, GSON.toJson(config));
 	}
 
 	/** A detached copy for editing in the settings screen. */

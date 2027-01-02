@@ -126,8 +126,8 @@ public abstract class ChatScreenMixin extends Screen {
 	@Unique
 	private void marmalade$button(GuiGraphicsExtractor g, int x, int y, int w, String label, boolean on, int mx, int my) {
 		boolean hover = mx >= x && mx < x + w && my >= y && my < y + BUTTON_H;
-		g.fill(x, y, x + w, y + BUTTON_H, on ? 0xE03D5A80 : hover ? 0xE02A2E37 : 0xC0101216);
-		g.centeredText(this.font, Component.literal(label), x + w / 2, y + 2, 0xFFE0E3EA);
+		com.nevin.marmalade.gui.Ui.button(g, x, y, w, BUTTON_H, hover, on, true, false, on ? 0xE03D5A80 : hover ? 0xE02A2E37 : 0xC0101216);
+		com.nevin.marmalade.gui.Ui.label(g, this.font, Component.literal(label), x + w / 2, y + 2, 0xFFE0E3EA);
 	}
 
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)

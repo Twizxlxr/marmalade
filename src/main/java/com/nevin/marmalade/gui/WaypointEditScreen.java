@@ -44,7 +44,7 @@ public class WaypointEditScreen extends Screen {
 	}
 
 	private EditBox box(int bx, int by, int bw, String value, int max, String label) {
-		EditBox box = new EditBox(font, bx, by, bw, 16, Component.literal(label));
+		EditBox box = new Ui.Box(font, bx, by, bw, 16, Component.literal(label));
 		box.setMaxLength(max);
 		box.setValue(value);
 		addRenderableWidget(box);
@@ -80,24 +80,23 @@ public class WaypointEditScreen extends Screen {
 		int ty = top();
 		int mx = g.mouseX();
 		int my = g.mouseY();
-		g.fill(lx, ty, lx + W, ty + H, 0xE0101010);
-		g.fill(lx, ty, lx + W, ty + 1, ACCENT);
-		g.text(font, Component.literal(getTitle().getString()).withStyle(ChatFormatting.BOLD), lx + 10, ty + 10, 0xFFFFFFFF, false);
-		g.text(font, "Name", lx + 10, ty + 34, 0xFFA0A0A0, false);
-		g.text(font, "Letter", lx + 10, ty + 56, 0xFFA0A0A0, false);
-		g.text(font, "X  Y  Z", lx + 10, ty + 78, 0xFFA0A0A0, false);
-		g.text(font, "Colour", lx + 10, ty + 102, 0xFFA0A0A0, false);
+		Ui.panel(g, lx, ty, W, H, 0xE0101010, ACCENT);
+		Ui.text(g, font, Component.literal(getTitle().getString()).withStyle(ChatFormatting.BOLD), lx + 10, ty + 10, 0xFFFFFFFF, false);
+		Ui.text(g, font, "Name", lx + 10, ty + 34, 0xFFA0A0A0, false);
+		Ui.text(g, font, "Letter", lx + 10, ty + 56, 0xFFA0A0A0, false);
+		Ui.text(g, font, "X  Y  Z", lx + 10, ty + 78, 0xFFA0A0A0, false);
+		Ui.text(g, font, "Colour", lx + 10, ty + 102, 0xFFA0A0A0, false);
 		for (int i = 0; i < Waypoints.COLORS.length; i++) {
 			int cx = swatchX(i);
 			int cy = swatchY(i);
 			g.fill(cx, cy, cx + 14, cy + 14, Waypoints.COLORS[i]);
 			if (Waypoints.COLORS[i] == color) {
-				g.outline(cx - 2, cy - 2, 18, 18, 0xFFFFFFFF);
+				g.outline(cx - 2, cy - 2, 18, 18, Ui.ink(0xFFFFFFFF));
 			}
 		}
-		g.text(font, "Dimension: " + Waypoints.dimensionName(waypoint.dimension), lx + 10, ty + H - 40, 0xFF707070, false);
+		Ui.text(g, font, "Dimension: " + Waypoints.dimensionName(waypoint.dimension), lx + 10, ty + H - 40, 0xFF707070, false);
 		if (!error.isEmpty()) {
-			g.text(font, error, lx + 10, ty + H - 52, 0xFFFF5555, false);
+			Ui.text(g, font, error, lx + 10, ty + H - 52, 0xFFFF5555, false);
 		}
 		button(g, "Save", lx + W - 110, ty + H - 26, 48, mx, my);
 		button(g, "Cancel", lx + W - 58, ty + H - 26, 48, mx, my);
@@ -120,8 +119,9 @@ public class WaypointEditScreen extends Screen {
 
 	private void button(GuiGraphicsExtractor g, String label, int bx, int by, int bw, int mx, int my) {
 		boolean over = mx >= bx && mx < bx + bw && my >= by && my < by + 16;
-		g.fill(bx, by, bx + bw, by + 16, label.equals(Confirm.LABEL) ? 0xC0A03030 : over ? 0xC0404040 : 0xA0202020);
-		g.centeredText(font, label, bx + bw / 2, by + 4, 0xFFFFFFFF);
+		boolean sure = label.equals(Confirm.LABEL);
+		Ui.button(g, bx, by, bw, 16, over, false, true, sure, sure ? 0xC0A03030 : over ? 0xC0404040 : 0xA0202020);
+		Ui.label(g, font, label, bx + bw / 2, by + 4, 0xFFFFFFFF);
 	}
 
 	private boolean inside(double mx, double my, int bx, int by, int bw, int bh) {

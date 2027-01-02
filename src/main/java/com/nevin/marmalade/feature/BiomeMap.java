@@ -1,6 +1,8 @@
 package com.nevin.marmalade.feature;
 
 import com.nevin.marmalade.Marmalade;
+import com.nevin.marmalade.config.SafeFile;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -9,9 +11,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import net.minecraft.client.Minecraft;
@@ -33,29 +37,57 @@ public final class BiomeMap {
 		/** Per 4x4 blocks: 0 unknown, otherwise the place in names plus one. */
 		final short[] cells = new short[CELLS * CELLS];
 		boolean dirty;
+		/** When to read the file again, if it was there but couldn't be read; 0 when all is well. */
+		long retryAt;
 	}
 
+	/** Most recently used last. Only ever locked for a moment, so the game can look at it while files are read. */
 	private static final LinkedHashMap<Path, Region> regions = new LinkedHashMap<>(16, 0.75F, true);
+	/** Held while reading or writing files. The game itself never waits for this one. */
+	private static final Object FILES = new Object();
+	private static final Set<Path> asked = new HashSet<>();
 
 	private BiomeMap() {
 	}
 
-	private static Region region(Path dir, int x, int z) {
-		Path path = dir.resolve("b." + Math.floorDiv(x, MapStore.REGION) + "." + Math.floorDiv(z, MapStore.REGION) + ".gz");
-		Region region = regions.get(path);
-		if (region == null) {
-			region = read(path);
-			regions.put(path, region);
-			if (regions.size() > MAX_LOADED) {
-				var oldest = regions.entrySet().iterator();
-				var entry = oldest.next();
-				if (entry.getValue().dirty) {
-					write(entry.getKey(), encode(entry.getValue()));
-				}
-				oldest.remove();
-			}
+	private static Path path(Path dir, int x, int z) {
+		return dir.resolve("b." + Math.floorDiv(x, MapStore.REGION) + "." + Math.floorDiv(z, MapStore.REGION) + ".gz");
+	}
+
+	private static @Nullable Region loaded(Path path) {
+		synchronized (regions) {
+			Region region = regions.get(path);
+			return region == null || region.retryAt != 0 && System.currentTimeMillis() > region.retryAt ? null : region;
 		}
-		return region;
+	}
+
+	/** The region, read from its file if needed. */
+	private static Region region(Path path) {
+		Region region = loaded(path);
+		if (region != null) {
+			return region;
+		}
+		synchronized (FILES) {
+			region = loaded(path);
+			if (region != null) {
+				return region;
+			}
+			region = read(path);
+			Map.Entry<Path, Region> oldest = null;
+			synchronized (regions) {
+				regions.put(path, region);
+				if (regions.size() > MAX_LOADED) {
+					var entries = regions.entrySet().iterator();
+					var entry = entries.next();
+					oldest = Map.entry(entry.getKey(), entry.getValue());
+					entries.remove();
+				}
+			}
+			if (oldest != null && oldest.getValue().dirty) {
+				write(oldest.getKey(), encode(oldest.getValue()));
+			}
+			return region;
+		}
 	}
 
 	private static int cell(int x, int z) {
@@ -63,43 +95,73 @@ public final class BiomeMap {
 	}
 
 	/** Remembers the biome at a block. */
-	public static synchronized void put(Path dir, int x, int z, String biome) {
-		Region region = region(dir, x, z);
-		int name = region.names.indexOf(biome);
-		if (name < 0) {
-			region.names.add(biome);
-			name = region.names.size() - 1;
+	public static void put(Path dir, int x, int z, String biome) {
+		Region region = region(path(dir, x, z));
+		synchronized (regions) {
+			int name = region.names.indexOf(biome);
+			if (name < 0) {
+				region.names.add(biome);
+				name = region.names.size() - 1;
+			}
+			int cell = cell(x, z);
+			if (region.cells[cell] != name + 1) {
+				region.cells[cell] = (short) (name + 1);
+				region.dirty = true;
+			}
 		}
-		int cell = cell(x, z);
-		if (region.cells[cell] != name + 1) {
-			region.cells[cell] = (short) (name + 1);
-			region.dirty = true;
+	}
+
+	private static @Nullable String nameIn(Region region, int x, int z) {
+		synchronized (regions) {
+			int name = region.cells[cell(x, z)] - 1;
+			return name < 0 || name >= region.names.size() ? null : region.names.get(name);
 		}
 	}
 
 	/** The remembered biome id at a block, or null. */
-	public static synchronized @Nullable String get(Path dir, int x, int z) {
-		Region region = region(dir, x, z);
-		int name = region.cells[cell(x, z)] - 1;
-		return name < 0 || name >= region.names.size() ? null : region.names.get(name);
+	public static @Nullable String get(Path dir, int x, int z) {
+		return nameIn(region(path(dir, x, z)), x, z);
+	}
+
+	/** Like get, but never waits for a file: null while the region is still being read. */
+	private static @Nullable String getSoon(Path dir, int x, int z) {
+		Path path = path(dir, x, z);
+		Region region = loaded(path);
+		if (region != null) {
+			return nameIn(region, x, z);
+		}
+		synchronized (asked) {
+			if (!asked.add(path)) {
+				return null;
+			}
+		}
+		MapStore.inBackground(() -> {
+			region(path);
+			synchronized (asked) {
+				asked.remove(path);
+			}
+		});
+		return null;
 	}
 
 	/** Writes whatever changed; run on the map's file thread. */
 	static void save() {
-		Map<Path, Region> out = new LinkedHashMap<>();
-		synchronized (BiomeMap.class) {
-			regions.forEach((path, region) -> {
-				if (region.dirty) {
-					region.dirty = false;
-					// a quick copy, so the game never waits for the packing below
-					Region copy = new Region();
-					copy.names.addAll(region.names);
-					System.arraycopy(region.cells, 0, copy.cells, 0, copy.cells.length);
-					out.put(path, copy);
-				}
-			});
+		synchronized (FILES) {
+			Map<Path, Region> out = new LinkedHashMap<>();
+			synchronized (regions) {
+				regions.forEach((path, region) -> {
+					if (region.dirty && region.retryAt == 0) {
+						region.dirty = false;
+						// a quick copy, so the game never waits for the packing below
+						Region copy = new Region();
+						copy.names.addAll(region.names);
+						System.arraycopy(region.cells, 0, copy.cells, 0, copy.cells.length);
+						out.put(path, copy);
+					}
+				});
+			}
+			out.forEach((path, region) -> write(path, encode(region)));
 		}
-		out.forEach((path, region) -> write(path, encode(region)));
 	}
 
 	private static byte[] encode(Region region) {
@@ -132,10 +194,15 @@ public final class BiomeMap {
 
 	private static Region read(Path path) {
 		Region region = new Region();
-		if (!Files.isRegularFile(path)) {
+		if (Files.notExists(path)) {
 			return region;
 		}
-		try (DataInputStream in = new DataInputStream(new GZIPInputStream(Files.newInputStream(path)))) {
+		byte[] bytes = SafeFile.bytes(path);
+		if (bytes == null) {
+			region.retryAt = System.currentTimeMillis() + 10_000; // and never saved over the file until then
+			return region;
+		}
+		try (DataInputStream in = new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(bytes)))) {
 			in.readByte();
 			int names = in.readShort();
 			for (int i = 0; i < names; i++) {
@@ -146,8 +213,12 @@ public final class BiomeMap {
 			}
 			return region;
 		} catch (IOException e) {
-			Marmalade.LOGGER.warn("Could not read map biomes {}", path, e);
-			return new Region();
+			Marmalade.LOGGER.warn("Map biomes {} are damaged: {}", path, e.toString());
+			Region blank = new Region();
+			if (!SafeFile.setAside(path)) {
+				blank.retryAt = System.currentTimeMillis() + 10_000;
+			}
+			return blank;
 		}
 	}
 
@@ -187,7 +258,7 @@ public final class BiomeMap {
 		String id = live(mc.level, x, z);
 		Path dir = MapStore.currentDir();
 		if (id == null && dir != null) {
-			id = get(dir, x, z);
+			id = getSoon(dir, x, z);
 		}
 		return id == null ? null : name(id);
 	}

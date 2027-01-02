@@ -5,6 +5,7 @@ import com.nevin.marmalade.config.ConfigManager;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
@@ -52,17 +53,16 @@ public final class AwayAlerts {
 		lastHealth = health;
 	}
 
-	/** Called for chat from other players. */
+	/** Called for what players say in chat. */
 	public static void onPlayerMessage(String text) {
 		Minecraft mc = Minecraft.getInstance();
 		if (!enabled() || mc.player == null || !away(mc)) {
 			return;
 		}
-		String name = mc.getUser().getName();
-		String lower = text.toLowerCase(Locale.ROOT);
-		String me = name.toLowerCase(Locale.ROOT);
-		// your own messages start with your name; only count mentions by others
-		if (lower.contains(me) && !lower.startsWith("<" + me + ">") && !lower.startsWith(me + ":") && !lower.startsWith(me + " ")) {
+		List<String> me = PlayerChat.myNames(mc);
+		PlayerChat chat = PlayerChat.parse(text);
+		// only mentions by others count, not your own messages
+		if (chat == null ? PlayerChat.names(text, me) : PlayerChat.names(chat.message(), me) && !PlayerChat.names(chat.sender(), me)) {
 			alert("You were mentioned", text.length() > 120 ? text.substring(0, 120) + "..." : text);
 		}
 	}
@@ -92,6 +92,12 @@ public final class AwayAlerts {
 			}
 		});
 		notifyWindows(title, body);
+	}
+
+	/** Test runs: forget what was sent lately. */
+	public static void testReset() {
+		lastSent.clear();
+		testCount = 0;
 	}
 
 	private static String quote(String text) {

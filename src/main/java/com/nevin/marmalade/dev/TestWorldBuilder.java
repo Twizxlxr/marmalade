@@ -241,8 +241,8 @@ public final class TestWorldBuilder {
 					} else if (t == 215) {
 						com.nevin.marmalade.feature.MapPerf.reset();
 						mc.gui.setScreen(new com.nevin.marmalade.gui.WorldMapScreen(null));
-						Marmalade.LOGGER.info("TESTWORLD xaero import available={}", com.nevin.marmalade.feature.XaeroImport.available());
-						if (com.nevin.marmalade.feature.XaeroImport.available()) {
+						Marmalade.LOGGER.info("TESTWORLD xaero import available={}", com.nevin.marmalade.feature.XaeroImport.offer());
+						if (com.nevin.marmalade.feature.XaeroImport.offer() != com.nevin.marmalade.feature.XaeroImport.Offer.NONE) {
 							com.nevin.marmalade.feature.XaeroImport.start();
 						}
 					} else if (t == 235) {

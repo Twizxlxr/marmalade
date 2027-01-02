@@ -112,8 +112,8 @@ public class HudEditorScreen extends Screen {
 
 	private void drawButton(GuiGraphicsExtractor g, String label, int x, int y, int mx, int my) {
 		boolean over = mx >= x && mx < x + BUTTON_W && my >= y && my < y + BUTTON_H;
-		g.fill(x, y, x + BUTTON_W, y + BUTTON_H, over ? 0xC0303030 : 0xA0000000);
-		g.centeredText(this.font, label, x + BUTTON_W / 2, y + 6, 0xFFFFFFFF);
+		com.nevin.marmalade.gui.Ui.button(g, x, y, BUTTON_W, BUTTON_H, over, over ? 0xC0303030 : 0xA0000000);
+		com.nevin.marmalade.gui.Ui.label(g, this.font, label, x + BUTTON_W / 2, y + 6, 0xFFFFFFFF);
 	}
 
 	private int buttonAt(double mx, double my) {

@@ -96,7 +96,7 @@ public final class Pages {
 										ModConfig.MarkerStyle.values(), e -> e.label, c -> c.minimap.marker, (c, v) -> c.minimap.marker = v),
 								SliderOption.ofInt("Marker Size", "How big your marker is on the minimap. The world map draws it a little bigger.",
 										4, 16, 1, v -> (int) v + " px", c -> c.minimap.markerSize, (c, v) -> c.minimap.markerSize = v),
-								new BoolOption("Players", "Other players' faces on the minimap and world map. Only players the server already shows you (ones you could see in game); no mobs or items.",
+								new BoolOption("Players", "Other players' faces on the minimap and world map. Only players the server already shows you (ones you could see in game); no spectators, invisible players, mobs or items.",
 										c -> c.minimap.players, (c, v) -> c.minimap.players = v),
 								SliderOption.ofInt("Player Icon Size", "How big other players' faces are on the minimap.",
 										4, 16, 1, v -> (int) v + " px", c -> c.minimap.playerIconSize, (c, v) -> c.minimap.playerIconSize = v))
@@ -107,10 +107,10 @@ public final class Pages {
 										c -> c.minimap.portals, (c, v) -> c.minimap.portals = v),
 								new BoolOption("Texture Colours", "Each block takes the colour of its real texture (and your resource pack), so paths, deepslate and stone bricks look like themselves. Off: vanilla map colours. Applies to newly mapped areas.",
 										c -> c.minimap.textureColors, (c, v) -> c.minimap.textureColors = v),
-								new BoolOption("Day and Night", "The maps get darker at night and in storms, like the world.",
+								new BoolOption("Day and Night", "The maps get darker at night and in storms, like the world, and places lit by torches, lamps or lava stay bright. Areas mapped before 1.18 get their lights when you visit them again.",
 										c -> c.minimap.dayNight, (c, v) -> c.minimap.dayNight = v))
 						.group("World Map",
-								new BoolOption("World Map", "Remembers everywhere you explore, for the full-screen map (M). It can also import your Xaero World Map.",
+								new BoolOption("World Map", "Remembers everywhere you explore, for the full-screen map (M). The Nether is kept in layers by height; switch between them with the Higher and Lower buttons or Page Up and Page Down. It can also import your Xaero World Map.",
 										c -> c.minimap.worldMap, (c, v) -> c.minimap.worldMap = v),
 								new ButtonOption("Open World Map", "Drag to move, scroll to zoom, right-click to add a waypoint. Key: M.",
 										"Open", () -> mc.gui.setScreen(new WorldMapScreen(screen))),
@@ -146,15 +146,21 @@ public final class Pages {
 
 				new Page("Items", true)
 						.group("Item List & Recipes",
-								new BoolOption("Item List", "A searchable list of every item next to your inventory and crafting table. Click an item to see how to make it.",
+								new BoolOption("Item List", "A searchable list of every item next to your inventory and crafting table. Click an item to see how to make it, or right-click it to see everything you can make with it.",
 										c -> c.recipes.enabled, (c, v) -> c.recipes.enabled = v),
 								SliderOption.ofInt("Width", "The most columns the item list may use. It sits against the right edge of the screen.",
 										3, 20, 1, v -> SliderOption.plain(v) + " columns", c -> c.recipes.maxColumns, (c, v) -> c.recipes.maxColumns = v))
 						.group("Tooltips",
 								new BoolOption("Shulker Box Preview", "Point at a shulker box in any inventory to see everything inside it, slot by slot.",
 										c -> c.helpers.shulkerPreview, (c, v) -> c.helpers.shulkerPreview = v))
+						.group("Brewing",
+								new BoolOption("Potion Helper", "A panel beside the brewing stand: pick a potion and see what to put in, step by step.",
+										c -> c.recipes.potionHelper, (c, v) -> c.recipes.potionHelper = v))
+						.group("Labels",
+								new BoolOption("Item Labels", "A few letters on enchanted books and potions, so you can tell them apart: Mend, Eff V, Spee II.",
+										c -> c.helpers.itemLabels, (c, v) -> c.helpers.itemLabels = v))
 						.group("Find Item",
-								new BoolOption("Chest Memory", "Remembers what's in the chests, barrels, shulker boxes and ender chest you open, so you can search for items. Press H to search.",
+								new BoolOption("Chest Memory", "Remembers what's in the chests, barrels, shulker boxes and ender chest you open, so you can search for items. Press H to search, or H over any item to see where there's more of it.",
 										c -> c.helpers.chestMemory, (c, v) -> c.helpers.chestMemory = v),
 								new ButtonOption("Find Item", "Search the containers you've opened on this server or world. Key: H.",
 										"Search", () -> mc.gui.setScreen(new ChestSearchScreen(screen))),
@@ -193,6 +199,11 @@ public final class Pages {
 										"Open", () -> mc.gui.setScreen(new TextFormatterScreen(screen)))),
 
 				new Page("Servers", true)
+						.group("Title Screen",
+								new BoolOption("Join Button", "A button next to Multiplayer on the title screen that joins one server of your choice. Right-click it to change the server.",
+										c -> c.serverList.joinButton, (c, v) -> c.serverList.joinButton = v),
+								new ButtonOption("Join Button Server", "Which server the button joins, and what it says.",
+										"Choose", () -> mc.gui.setScreen(new JoinButtonScreen(screen))))
 						.group("Server List",
 								new BoolOption("Live Server Status", "The multiplayer list re-checks servers by itself, so you don't have to press Refresh after a restart.",
 										c -> c.serverList.autoRefresh, (c, v) -> c.serverList.autoRefresh = v),
@@ -216,9 +227,21 @@ public final class Pages {
 				new Page("Other", true)
 						.group("Keys",
 								new ButtonOption("Keybinds", "Marmalade's keys are under \"Marmalade\" in Controls.",
-										"Open Controls", () -> mc.gui.setScreen(new KeyBindsScreen(screen, mc.options))),
-								new ButtonOption("Extra Keys", "Give any action one or two more keys or mouse buttons, like sprint on both Ctrl and a side mouse button.",
-										"Set Up", () -> mc.gui.setScreen(new ExtraKeysScreen(screen))))
+										"Open Controls", () -> mc.gui.setScreen(new KeyBindsScreen(screen, mc.options))))
+						.group("Theme",
+								new EnumOption<>("Theme", "How Marmalade's menus look. Texture Pack uses the windows, buttons and slots of your own texture pack.",
+										ModConfig.Theme.values(), t -> t.label, c -> c.menus.theme, (c, v) -> c.menus.theme = v),
+								new EnumOption<>("Without Pack UI", "The look to use when Theme is set to Texture Pack but your packs don't change Minecraft's UI.",
+										ModConfig.Fallback.values(), t -> t.label, c -> c.menus.fallback, (c, v) -> c.menus.fallback = v))
+						.group("Menus",
+								new BoolOption("Marmalade Button", "A small button in the row of icons on the title and Escape screens that opens these settings.",
+										c -> c.menus.button, (c, v) -> c.menus.button = v),
+								new BoolOption("UI Sounds", "Soft sounds for moving items, opening inventories, switching hotbar slots and typing. Each item sounds like what it's made of.",
+										c -> c.menus.sounds, (c, v) -> c.menus.sounds = v),
+								SliderOption.ofInt("UI Sound Volume", "How loud the UI sounds are.",
+										0, 100, 5, SliderOption::percent, c -> c.menus.soundVolume, (c, v) -> c.menus.soundVolume = v),
+								new BoolOption("Smooth Scrolling", "Lists and the creative inventory glide when you scroll, and the hotbar selector slides between slots.",
+										c -> c.menus.smoothScrolling, (c, v) -> c.menus.smoothScrolling = v))
 						.group("Loading Screens",
 								new BoolOption("Animated Loading Screens", "Marmalade's loading screens instead of the Mojang logo, for startup, resource packs, joining and saving.",
 										c -> c.loading.startup, (c, v) -> c.loading.startup = v))

@@ -15,6 +15,8 @@ import net.minecraft.sounds.SoundEvents;
  */
 public final class RestartCountdown {
 	private static final Pattern WORD = Pattern.compile("\\b(restart(?:ing|s)?|reboot(?:ing|s)?|shut ?down|shutting down|going down)\\b");
+	private static final Pattern OFF = Pattern.compile("\\b(cancel(?:l?ed|l?ing)?|abort(?:ed|ing)?|called off)\\b");
+	private static final Pattern LATER = Pattern.compile("\\b(postponed|delayed|pushed back)\\b(\\s+(?:by|for)\\b)?");
 	private static final Pattern TIME = Pattern.compile("(\\d+)\\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\\b");
 	private static final Pattern CLOCK = Pattern.compile("\\b(\\d{1,2}):(\\d{2})(?::(\\d{2}))?\\b");
 
@@ -59,12 +61,31 @@ public final class RestartCountdown {
 		return seconds <= 0 || seconds > 6 * 3600 ? -1 : seconds;
 	}
 
-	/** Called for server chat messages, boss bars, titles and the action bar. */
+	private static void stop() {
+		endsAt = 0;
+		totalMillis = 0;
+	}
+
+	/** Called for server chat messages (not what players say), boss bars, titles and the action bar. */
 	public static void onServerMessage(String text) {
 		if (!ConfigManager.get().helpers.restartCountdown) {
 			return;
 		}
 		long seconds = parseSeconds(text);
+		if (active()) {
+			String lower = text.toLowerCase(Locale.ROOT);
+			boolean about = WORD.matcher(lower).find();
+			Matcher later = LATER.matcher(lower);
+			boolean postponed = about && later.find();
+			if (about && OFF.matcher(lower).find() || postponed && seconds < 0) {
+				stop();
+				Marmalade.LOGGER.info("Server restart called off");
+				return;
+			}
+			if (postponed && later.group(2) != null) {
+				seconds += secondsLeft(); // "postponed by 10 minutes"
+			}
+		}
 		if (seconds < 0) {
 			return;
 		}

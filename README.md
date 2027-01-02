@@ -2,7 +2,7 @@
 
 An all-in-one client-side Fabric mod. It bundles the features of about fifteen popular mods into one jar that needs **only Fabric Loader**: no Fabric API and no other libraries. That means it can be updated to a new snapshot the day it comes out.
 
-Open the settings with **J** (or from Mod Menu, or the "Marmalade..." button in Options). Every feature can be turned off.
+Open the settings with **J**, from Mod Menu, or with the Marmalade button on the title screen, the Escape screen and in Options. Every feature can be turned off.
 
 Marmalade was called TwizKit up to version 1.16.0. When you update, remove the old `twizkit` jar; your settings, waypoints, maps and keybinds move over by themselves.
 
@@ -31,17 +31,22 @@ Marmalade was called TwizKit up to version 1.16.0. When you update, remove the o
 **Tools and inventory**
 - Durability guard: stops you using a diamond or netherite tool or weapon that's about to break (hold Left Alt to override)
 - Slot lock: lock items so they can't be dropped or moved (press N over a slot)
-- Recipe viewer: search any item and see how to craft, smelt, smith or brew it (vanilla recipes)
+- Recipe viewer: search any item and see how to craft, smelt, smith or brew it, and right-click for everything it's used in (vanilla recipes)
+- Craft Helper (button in the recipe viewer): what's missing, which of your chests have the rest, and every step in order
+- Potion Helper: a panel beside the brewing stand that lists what to put in for any potion and follows along as you brew
+- Item labels: a few letters on enchanted books and potions (Mend, Eff V)
 - Shulker box preview: point at a shulker box to see everything inside, slot by slot
 
 **Maps**
 - Minimap: round or square, 4 to 12 chunks across, north-up or turning smoothly with you, with an adjustable border and Z to zoom. It only shows the surface (or, in the Nether, the floor at your height): no cave maps, mobs or items
 - Full-screen world map (M) that remembers everywhere you explore: drag, zoom, right-click for a waypoint, and see the biome under your mouse
-- Colours from the blocks' real textures (and your resource pack) with biome tints, hill shading and see-through water, darker at night
+- Colours from the blocks' real textures (and your resource pack) with biome tints, hill shading and see-through water
+- Darker at night, while places lit by torches, lamps or lava stay bright
+- The Nether is kept in layers by height: Page Up and Page Down on the world map switch between them
 - Import your existing Xaero World Map data
 - Map Limit: stop the maps at a server's border (like 10k x 10k), set per server and dimension
 - Separate maps for servers that send you to a second server for spawn or minigames
-- Nearby players' faces on both maps (only players the server already shows you), and your own marker as an arrow, cross, plus or dot in any size
+- Nearby players' faces on both maps (only players the server already shows you, and no spectators), and your own marker as an arrow, cross, plus or dot in any size
 - Portal Memory: remembers which Nether portals you used and where they lead, and shows the matching Nether or Overworld spot under your mouse
 - Trail: a faint line of where you've walked this session
 
@@ -52,12 +57,14 @@ Marmalade was called TwizKit up to version 1.16.0. When you update, remove the o
 - Zoom with smooth scrolling and a second zoom level
 
 **Server helpers**
-- Find Item (H): remembers what's in the chests, barrels, shulker boxes and ender chest you open, and finds items again with a marker on the right chest
+- Find Item (H): remembers what's in the chests, barrels, shulker boxes and ender chest you open, and finds items again with a marker on the right chest and how long ago you looked in it; H over any item shows where there's more of it
 - Restart countdown: spots restart warnings in chat, boss bars and titles and counts down on screen
 - Tabbed-out alerts: your taskbar flashes and Windows notifies you if you take damage, get low on health, are mentioned in chat or the server is about to restart while Minecraft is in the background
 
 **Loading and servers**
 - Dark animated loading screens instead of the Mojang logo, each with its own look: a spinning ring at startup and on resource pack reloads, a signal pulse while connecting, little grass blocks building up while a world loads, with drifting particles, a progress bar and tips
+- Join button on the title screen for one server of your choice (right-click it to change the server)
+- Marmalade button in the row of icons on the title and Escape screens
 - Live server list: servers are re-checked quietly every few seconds (no flicker), so you don't have to press Refresh after a restart
 - A pop-up and a ding when a server comes back online
 
@@ -69,8 +76,11 @@ Marmalade was called TwizKit up to version 1.16.0. When you update, remove the o
 **Sound**
 - A volume slider for every mob and world sound group, with search
 
-**Controls**
-- Extra Keys: give any action one or two more keys or mouse buttons
+**Controls and menus**
+- Extra keys and a search box in Minecraft's own Key Binds page: the + next to a key adds one or two more keys or mouse buttons
+- Menu themes: match your texture pack's windows, buttons and slots, or pick Default, Dark or Light
+- UI sounds for moving items, opening inventories, hotbar slots and typing, with a volume slider
+- Smooth scrolling in every list and the creative inventory, and a sliding hotbar selector
 
 **Screenshots**
 - F2 preview card with copy to clipboard, a gallery, a viewer and cropping
@@ -90,8 +100,9 @@ All keys can be changed under Marmalade in Controls.
 | B | Add a waypoint |
 | U | Waypoint list |
 | F7 | Screenshot gallery |
-| H | Find an item in your chests |
+| H | Find an item in your chests (over an item: find more of it) |
 | M | World map |
+| Page Up / Page Down (on the world map) | Higher or lower Nether layer |
 | Z | Minimap zoom |
 | Ctrl+F (in chat) | Search chat |
 | Left Shift | More look-at details |
@@ -144,6 +155,8 @@ Marmalade's code is written from scratch, but many of its features are modelled 
 - [Xaero's Minimap](https://modrinth.com/mod/xaeros-minimap): waypoints and maps
 - [Essential](https://modrinth.com/mod/essential): screenshot system
 - [Vanilla Tweaks](https://vanillatweaks.net): sound groups
+- [Sounds](https://modrinth.com/mod/sound): the idea for UI sounds
+- [Smooth Scrolling](https://modrinth.com/mod/smooth-scroll): the idea for smooth scrolling
 - [Sodium](https://modrinth.com/mod/sodium): settings screen style
 
 Not affiliated with any of these mods, Mojang or Microsoft.

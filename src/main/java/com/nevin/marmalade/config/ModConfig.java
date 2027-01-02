@@ -31,6 +31,7 @@ public class ModConfig {
 	public ServerListSettings serverList = new ServerListSettings();
 	public ChatSettings chat = new ChatSettings();
 	public Helpers helpers = new Helpers();
+	public Menus menus = new Menus();
 	public MinimapSettings minimap = new MinimapSettings();
 	/** Extra keys per action: the action's name to its extra key names. */
 	public java.util.Map<String, java.util.List<String>> extraKeys = new java.util.LinkedHashMap<>();
@@ -317,6 +318,10 @@ public class ModConfig {
 	}
 
 	public static class Recipes {
+		/** The Craft Helper counts what's in chests you've opened. */
+		public boolean helperUsesChests = true;
+		/** The Potion Helper beside the brewing stand. */
+		public boolean potionHelper = true;
 		public boolean enabled = true;
 		public transient boolean searchTooltips = true;
 		public transient boolean onlyInventoryAndCrafting = true;
@@ -441,6 +446,10 @@ public class ModConfig {
 		public transient int onlineCheckSeconds = 5;
 		public boolean alert = true;
 		public transient boolean alertSound = true;
+		/** The Join button on the title screen, and the server it joins. */
+		public boolean joinButton = true;
+		public String joinName = "";
+		public String joinAddress = "";
 	}
 
 	public static class ChatSettings {
@@ -521,11 +530,47 @@ public class ModConfig {
 		public int markerSize = 7;
 	}
 
+	/** How menus feel. */
+	public static class Menus {
+		public boolean sounds = true;
+		/** Percent; 50 is how loud they were designed. */
+		public int soundVolume = 50;
+		public boolean smoothScrolling = true;
+		/** The button that opens the settings from the title and Escape screens. */
+		public boolean button = true;
+		public Theme theme = Theme.TEXTURE_PACK;
+		/** What Texture Pack looks like when no pack changes the UI. */
+		public Fallback fallback = Fallback.DEFAULT;
+	}
+
+	/** How Marmalade's menus look. */
+	public enum Theme {
+		TEXTURE_PACK("Texture Pack"), DEFAULT("Default"), DARK("Dark"), LIGHT("Light");
+
+		public final String label;
+
+		Theme(String label) {
+			this.label = label;
+		}
+	}
+
+	public enum Fallback {
+		DEFAULT("Default"), DARK("Dark"), LIGHT("Light"), MINECRAFT("Minecraft");
+
+		public final String label;
+
+		Fallback(String label) {
+			this.label = label;
+		}
+	}
+
 	public static class Helpers {
 		/** Taskbar flash and a Windows notification while Minecraft is in the background. */
 		public boolean awayAlerts = true;
 		public boolean restartCountdown = true;
 		public boolean chestMemory = true;
+		/** A few letters on enchanted books and potions. */
+		public boolean itemLabels = true;
 		/** A grid of what's inside in shulker box tooltips. */
 		public boolean shulkerPreview = true;
 	}

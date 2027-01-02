@@ -110,12 +110,12 @@ public class TextFormatterScreen extends Screen {
 		left = (virtualW - PANEL_W) / 2;
 		top = Math.max(4, (virtualH - PANEL_H) / 2);
 		String oldText = textBox != null ? textBox.getValue() : "";
-		textBox = new EditBox(font, left + 10, top + 22, PANEL_W - 20, 16, Component.literal("Text"));
+		textBox = new Ui.Box(font, left + 10, top + 22, PANEL_W - 20, 16, Component.literal("Text"));
 		textBox.setMaxLength(120);
 		textBox.setValue(oldText);
 		textBox.setHint(Component.literal("Type your text here").withColor(DIM));
 		addRenderableWidget(textBox);
-		hexBox = new EditBox(font, left + 124, top + 148, 60, 14, Component.literal("Hex colour"));
+		hexBox = new Ui.Box(font, left + 124, top + 148, 60, 14, Component.literal("Hex colour"));
 		hexBox.setMaxLength(7);
 		hexBox.setResponder(text -> {
 			int rgb = TextFormat.parseHex(text);
@@ -153,15 +153,15 @@ public class TextFormatterScreen extends Screen {
 		g.pose().pushMatrix();
 		g.pose().scale(scale, scale);
 		ModConfig.FormatterSettings f = f();
-		g.fill(left, top, left + PANEL_W, top + PANEL_H, BG);
-		g.fill(left, top, left + PANEL_W, top + 1, 0xFF3D5A80);
-		g.centeredText(font, title, left + PANEL_W / 2, top + 7, TEXT);
+		Ui.panel(g, left, top, PANEL_W, PANEL_H, BG, 0xFF3D5A80);
+		Ui.centered(g, font, title, left + PANEL_W / 2, top + 7, TEXT);
 
 		// preview
 		int py = top + 44;
 		g.fill(left + 10, py, left + PANEL_W - 10, py + 18, 0xFF0B0C0F);
 		String text = textBox.getValue();
 		Component preview = text.isEmpty() ? Component.literal("Preview").withColor(0xFF4A4F5A) : TextFormat.preview(text, f);
+		// the preview keeps its own colours and dark background, like chat
 		g.centeredText(font, preview, left + PANEL_W / 2, py + 5, -1);
 
 		// styles and mode
@@ -185,7 +185,7 @@ public class TextFormatterScreen extends Screen {
 
 		// font (needs the server to allow the font tag) and fancy letters (work everywhere)
 		int fy = top + 88;
-		g.text(font, Component.literal("Font"), left + 10, fy + 3, DIM);
+		Ui.text(g, font, Component.literal("Font"), left + 10, fy + 3, DIM);
 		int fx = left + 40;
 		for (TextFormat.Fonts option : TextFormat.Fonts.values()) {
 			int before = fx;
@@ -197,8 +197,8 @@ public class TextFormatterScreen extends Screen {
 		TextFormat.Letters letters = f.letters == null ? TextFormat.Letters.NORMAL : f.letters;
 		int lx = left + PANEL_W - 10 - 74;
 		button(g, mx, my, lx, sy, "<", false, () -> f.letters = TextFormat.Letters.values()[(letters.ordinal() + TextFormat.Letters.values().length - 1) % TextFormat.Letters.values().length]);
-		g.fill(lx + 15, sy, lx + 59, sy + 14, letters == TextFormat.Letters.NORMAL ? BOX : ON);
-		g.centeredText(font, Component.literal(letters.sample), lx + 37, sy + 3, TEXT);
+		Ui.button(g, lx + 15, sy, 44, 14, false, letters != TextFormat.Letters.NORMAL, true, false, letters == TextFormat.Letters.NORMAL ? BOX : ON);
+		Ui.label(g, font, Component.literal(letters.sample), lx + 37, sy + 3, TEXT);
 		button(g, mx, my, lx + 62, sy, ">", false, () -> f.letters = TextFormat.Letters.values()[(letters.ordinal() + 1) % TextFormat.Letters.values().length]);
 		if (mx >= lx && mx < lx + 74 && my >= sy && my < sy + 14) {
 			g.setTooltipForNextFrame(Component.literal("Letters: " + letters.label + ". Fancy letters show for everyone. Click the arrows to change."), realMouseX, realMouseY);
@@ -206,7 +206,7 @@ public class TextFormatterScreen extends Screen {
 
 		// colour stops
 		int cy = top + 108;
-		g.text(font, Component.literal(f.gradient ? "Colours" : "Colour"), left + 10, cy + 3, DIM);
+		Ui.text(g, font, Component.literal(f.gradient ? "Colours" : "Colour"), left + 10, cy + 3, DIM);
 		int cx = left + 54;
 		if (f.gradient) {
 			List<Integer> stops = stops();
@@ -264,10 +264,10 @@ public class TextFormatterScreen extends Screen {
 			g.fill(qx + x, hy, qx + x + 1, hy + 7, 0xFF000000 | TextFormat.hsvToRgb(x / (float) qw, 1, 1));
 		}
 		int hx = qx + Math.round(hue * (qw - 1));
-		g.fill(hx - 1, hy - 1, hx + 2, hy + 8, 0xFFFFFFFF);
+		g.fill(hx - 1, hy - 1, hx + 2, hy + 8, Ui.ink(0xFFFFFFFF));
 
 		// hex, palette and presets to the right of the picker
-		g.text(font, Component.literal("Hex"), left + 124, top + 137, DIM);
+		Ui.text(g, font, Component.literal("Hex"), left + 124, top + 137, DIM);
 		swatch(g, left + 190, top + 148, 14, selectedColor(), false, () -> {
 		});
 		int px = left + 124;
@@ -279,7 +279,7 @@ public class TextFormatterScreen extends Screen {
 				loadPicker();
 			});
 		}
-		g.text(font, Component.literal("Presets"), left + 226, top + 128, DIM);
+		Ui.text(g, font, Component.literal("Presets"), left + 226, top + 128, DIM);
 		for (int i = 0; i < TextFormat.PRESETS.size(); i++) {
 			TextFormat.Preset preset = TextFormat.PRESETS.get(i);
 			int bx = left + 226 + (i % 2) * 42;
@@ -300,15 +300,15 @@ public class TextFormatterScreen extends Screen {
 
 		// symbols
 		int symY = top + 200;
-		g.text(font, Component.literal("Symbols"), left + 10, symY, DIM);
+		Ui.text(g, font, Component.literal("Symbols"), left + 10, symY, DIM);
 		int perRow = 18;
 		for (int i = 0; i < TextFormat.SYMBOLS.size(); i++) {
 			String symbol = TextFormat.SYMBOLS.get(i);
 			int bx = left + 10 + (i % perRow) * 16 + 4;
 			int by = symY + 11 + (i / perRow) * 16;
 			boolean hover = mx >= bx && mx < bx + 15 && my >= by && my < by + 15;
-			g.fill(bx, by, bx + 15, by + 15, hover ? BOX_HOVER : BOX);
-			g.centeredText(font, Component.literal(symbol), bx + 8, by + 4, TEXT);
+			Ui.button(g, bx, by, 15, 15, hover, hover ? BOX_HOVER : BOX);
+			Ui.label(g, font, Component.literal(symbol), bx + 8, by + 4, TEXT);
 			hits.add(new Hit(bx, by, 15, 15, () -> {
 				textBox.insertText(symbol);
 				setFocused(textBox);
@@ -320,9 +320,9 @@ public class TextFormatterScreen extends Screen {
 		int ry = top + PANEL_H - 36;
 		boolean tooLong = tags.length() > CHAT_LIMIT;
 		String shown = tags.isEmpty() ? "" : font.plainSubstrByWidth(tags, PANEL_W - 70);
-		g.text(font, Component.literal(shown + (shown.length() < tags.length() ? "..." : "")), left + 10, ry, DIM);
+		Ui.text(g, font, Component.literal(shown + (shown.length() < tags.length() ? "..." : "")), left + 10, ry, DIM);
 		String count = tags.length() + "/" + CHAT_LIMIT;
-		g.text(font, Component.literal(count), left + PANEL_W - 10 - font.width(count), ry, tooLong ? 0xFFFF5555 : DIM);
+		Ui.text(g, font, Component.literal(count), left + PANEL_W - 10 - font.width(count), ry, tooLong ? 0xFFFF5555 : DIM);
 		int by = top + PANEL_H - 22;
 		int bx = left + 10;
 		boolean toChat = parent instanceof ChatScreen;
@@ -334,7 +334,7 @@ public class TextFormatterScreen extends Screen {
 		});
 		bigButton(g, mx, my, left + PANEL_W - 10 - 50, by, "Close", true, this::onClose);
 		if (!copiedNote.isEmpty() && System.currentTimeMillis() - copiedAt < 1500) {
-			g.text(font, Component.literal(copiedNote), bx + 8, by + 5, 0xFF7FD8A8);
+			Ui.text(g, font, Component.literal(copiedNote), bx + 8, by + 5, 0xFF7FD8A8);
 		}
 		super.extractRenderState(g);
 		g.pose().popMatrix();
@@ -343,8 +343,8 @@ public class TextFormatterScreen extends Screen {
 	private int toggle(GuiGraphicsExtractor g, int mx, int my, int x, int y, String label, String tip, boolean on, Runnable action) {
 		int w = 16;
 		boolean hover = mx >= x && mx < x + w && my >= y && my < y + 14;
-		g.fill(x, y, x + w, y + 14, on ? ON : hover ? BOX_HOVER : BOX);
-		g.centeredText(font, Component.literal(label), x + w / 2, y + 3, on ? 0xFFFFFFFF : TEXT);
+		Ui.button(g, x, y, w, 14, hover, on, true, false, on ? ON : hover ? BOX_HOVER : BOX);
+		Ui.label(g, font, Component.literal(label), x + w / 2, y + 3, on ? 0xFFFFFFFF : TEXT);
 		hits.add(new Hit(x, y, w, 14, action));
 		if (hover) {
 			g.setTooltipForNextFrame(Component.literal(tip), realMouseX, realMouseY);
@@ -355,8 +355,8 @@ public class TextFormatterScreen extends Screen {
 	private int button(GuiGraphicsExtractor g, int mx, int my, int x, int y, String label, boolean on, Runnable action) {
 		int w = font.width(label) + 8;
 		boolean hover = mx >= x && mx < x + w && my >= y && my < y + 14;
-		g.fill(x, y, x + w, y + 14, on ? ON : hover ? BOX_HOVER : BOX);
-		g.text(font, Component.literal(label), x + 4, y + 3, on ? 0xFFFFFFFF : TEXT);
+		Ui.button(g, x, y, w, 14, hover, on, true, false, on ? ON : hover ? BOX_HOVER : BOX);
+		Ui.label(g, font, Component.literal(label), x + 4 + font.width(label) / 2, y + 3, on ? 0xFFFFFFFF : TEXT);
 		hits.add(new Hit(x, y, w, 14, action));
 		return x + w + 3;
 	}
@@ -364,8 +364,8 @@ public class TextFormatterScreen extends Screen {
 	private int bigButton(GuiGraphicsExtractor g, int mx, int my, int x, int y, String label, boolean active, Runnable action) {
 		int w = Math.max(50, font.width(label) + 12);
 		boolean hover = active && mx >= x && mx < x + w && my >= y && my < y + 16;
-		g.fill(x, y, x + w, y + 16, !active ? 0xFF16181D : hover ? 0xFF4A6C99 : ON);
-		g.centeredText(font, Component.literal(label), x + w / 2, y + 4, active ? 0xFFFFFFFF : 0xFF5A5F6A);
+		Ui.button(g, x, y, w, 16, hover, false, active, false, !active ? 0xFF16181D : hover ? 0xFF4A6C99 : ON);
+		Ui.label(g, font, Component.literal(label), x + w / 2, y + 4, active ? 0xFFFFFFFF : 0xFF5A5F6A);
 		if (active) {
 			hits.add(new Hit(x, y, w, 16, action));
 		}
@@ -373,7 +373,7 @@ public class TextFormatterScreen extends Screen {
 	}
 
 	private void swatch(GuiGraphicsExtractor g, int x, int y, int size, int rgb, boolean picked, Runnable action) {
-		g.fill(x - 1, y - 1, x + size + 1, y + size + 1, picked ? 0xFFFFFFFF : 0xFF3A3F4A);
+		g.fill(x - 1, y - 1, x + size + 1, y + size + 1, picked ? Ui.ink(0xFFFFFFFF) : Ui.isDefault() ? 0xFF3A3F4A : Ui.ink(0xFF808080));
 		g.fill(x, y, x + size, y + size, 0xFF000000 | rgb);
 		hits.add(new Hit(x - 1, y - 1, size + 2, size + 2, action));
 	}

@@ -4,10 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 import com.nevin.marmalade.Marmalade;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import com.nevin.marmalade.config.SafeFile;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -55,20 +52,14 @@ public final class MapLimit {
 	private static Map<String, Limit> data() {
 		if (data == null) {
 			data = new LinkedHashMap<>();
-			if (Files.isRegularFile(FILE)) {
-				try (Reader reader = Files.newBufferedReader(FILE, StandardCharsets.UTF_8)) {
-					Map<String, Limit> loaded = GSON.fromJson(reader, new TypeToken<Map<String, Limit>>() {
-					}.getType());
-					if (loaded != null) {
-						loaded.forEach((key, limit) -> {
-							if (limit != null && limit.sizeX() >= MIN_SIZE && limit.sizeZ() >= MIN_SIZE) {
-								data.put(key, limit);
-							}
-						});
+			Map<String, Limit> loaded = SafeFile.read(FILE, text -> GSON.fromJson(text, new TypeToken<Map<String, Limit>>() {
+			}.getType()));
+			if (loaded != null) {
+				loaded.forEach((key, limit) -> {
+					if (limit != null && limit.sizeX() >= MIN_SIZE && limit.sizeZ() >= MIN_SIZE) {
+						data.put(key, limit);
 					}
-				} catch (Exception e) {
-					Marmalade.LOGGER.warn("Could not read {}", FILE, e);
-				}
+				});
 			}
 		}
 		return data;
@@ -99,11 +90,7 @@ public final class MapLimit {
 			data().put(key, limit);
 		}
 		Minimap.redraw();
-		try (Writer writer = Files.newBufferedWriter(FILE, StandardCharsets.UTF_8)) {
-			GSON.toJson(data(), writer);
-		} catch (Exception e) {
-			Marmalade.LOGGER.warn("Could not save {}", FILE, e);
-		}
+		SafeFile.write(FILE, GSON.toJson(data()));
 	}
 
 	/** The server's own world border, when it has set one. */

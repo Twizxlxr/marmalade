@@ -40,52 +40,54 @@ To retake them: `gradlew runShowcase`, then `modrinth/make-gallery.ps1`.
 Set `01_hud.png` as the featured image.
 
 ## New version
-**Version number:** 1.17.0+26.4.1
-**Version title:** Marmalade 1.17.0
+**Version number:** 1.19.0+26.4.1
+**Version title:** Marmalade 1.19.0
 **Release channel:** Release
 **Loaders:** Fabric
 **Game versions:** 26.4.1
 **Dependencies:** none (Mod Menu is optional; you can add it as "optional")
-**File:** `marmalade-1.17.0+26.4.1.jar`
+**File:** `marmalade-1.19.0+26.4.1.jar`
 
 **Changelog:**
 
-For Minecraft 26.4.1. Needs only Fabric Loader 0.20.1 or newer. This covers everything new since 1.5.2.
+For Minecraft 26.4.1. Needs only Fabric Loader 0.20.1 or newer. This covers everything new since 1.17.0.
 
-**New name**
-- The mod is now called Marmalade, with a new logo. If you used TwizKit, remove the old `twizkit` jar: your settings, waypoints, maps and keybinds move over by themselves.
+**New look**
+- Menu themes: Marmalade's menus now use the windows, buttons and slots of your own texture pack. You can also pick Default (the old look), Dark or Light, and what to use when your pack doesn't change the UI. It's under Other > Theme.
+- Smooth scrolling in lists and the creative inventory, and a hotbar selector that slides.
+- UI sounds for moving items, opening inventories, switching hotbar slots and typing, with a volume slider.
+
+**Title and Escape screens**
+- Join button next to Multiplayer for one server of your choice. Right-click it to change the server.
+- Marmalade button in the row of small icons.
+
+**Key Binds**
+- Extra keys moved from Marmalade's settings into Minecraft's own Key Binds page: press the + next to a key. Keys you already set are kept.
+- Search box in Key Binds, by action or by key.
+
+**Crafting and brewing**
+- Craft Helper, in the recipe viewer: what's missing, which of your chests have the rest, and every step in order.
+- Potion Helper, beside the brewing stand: pick any potion and see what to put in, step by step.
+- Right-click an item in the recipe viewer to see everything it's used in.
+
+**Items and chests**
+- Press H over any item to see which chests have more of it.
+- Find Item shows how long ago you looked in each chest.
+- Enchanted books and potions show a few letters, like Mend or Eff V. Open chests from before this version once more so H can tell their books and potions apart.
 
 **Maps**
-- Minimap: round or square, 4 to 12 chunks across, north-up or turning smoothly with you. Surface only: no cave maps, mobs or items.
-- Full-screen world map (M) that remembers everywhere you explore, with the biome under your mouse. Works in the Nether too.
-- Colours from the blocks' real textures, with biome tints, hill shading and night colours.
-- Map Limit: stop the maps at a server's border, like 10k x 10k, set per server and dimension.
-- Separate maps for servers that send you to a second server for spawn or minigames.
-- Import your Xaero World Map from the button on the world map.
-- Nearby players' faces, a choice of markers, Portal Memory for Nether portals, and a trail of where you've walked.
-
-**Waypoints**
-- Death waypoints count down until your dropped items despawn, and death markers can be hidden per server.
-- Chat button: types a waypoint's coordinates into chat, for you to send.
-- Removed the TP button.
-
-**Items**
-- Shulker box preview: see everything inside from the tooltip.
-- Find Item (H): remembers what's in the containers you open and marks the right one.
-
-**Servers**
-- Restart countdown on screen.
-- Tabbed-out alerts for damage, low health, chat mentions and restarts.
+- The Nether is kept in layers by height. Page Up and Page Down on the world map switch between them.
+- Torches, lamps and lava light up the maps at night. Places you've already mapped get their lights when you visit them again.
+- Players in spectator mode aren't shown.
 
 **Fixed**
-- Fullbright no longer tints everything pink or blue in rain and snow.
+- Find Item could forget a chest if you opened your inventory right after closing it.
+- Parts of the world map could go missing while it was loading.
+- Players talking about a restart no longer start the restart countdown, and it stops if the restart is called off.
+- Chat mention alerts work with more servers' chat formats.
+- A damaged file can no longer wipe your settings, waypoints, chests or maps.
+- Look-at info no longer gives away infested blocks or invisible players and mobs.
+- The first inventory and recipe you open no longer stutter as much.
 
-**Also new**
-- The dark loading screens fade out in about a third of a second instead of two seconds.
-- Deleting a waypoint and the buttons that wipe something ask "Really?" first.
-- Extra Keys: one or two more keys or mouse buttons for any action.
-- Much shorter, reorganised settings (J).
-
-**Good to know**
-- New default keys: M (world map), Z (minimap zoom) and H (Find Item). If you also use Xaero's maps, turn one of them off or change the keys.
-- The map and Find Item only know places and containers you've visited with this version, apart from imported Xaero maps.
+**Known problem**
+- Two singleplayer worlds with the same name share one map, waypoints and chest list.

@@ -19,6 +19,7 @@ public final class Trail {
 	private static final double STEP = 2.0;
 	private static final Map<String, Deque<double[]>> TRAILS = new HashMap<>();
 	private static ClientLevel lastLevel;
+	private static int version;
 
 	private Trail() {
 	}
@@ -29,7 +30,10 @@ public final class Trail {
 
 	public static void tick(Minecraft mc) {
 		if (mc.level == null || mc.player == null) {
-			TRAILS.clear();
+			if (!TRAILS.isEmpty()) {
+				TRAILS.clear();
+				version++;
+			}
 			lastLevel = null;
 			return;
 		}
@@ -46,10 +50,12 @@ public final class Trail {
 			// a new world, a teleport or a portal: start a new piece of the trail
 			points.addLast(new double[] {Double.NaN, Double.NaN});
 			lastLevel = mc.level;
+			version++;
 			last = null;
 		}
 		if (last == null || Double.isNaN(last[0]) || Math.hypot(last[0] - x, last[1] - z) >= STEP) {
 			points.addLast(new double[] {x, z});
+			version++;
 			while (points.size() > MAX) {
 				points.pollFirst();
 			}
@@ -61,6 +67,12 @@ public final class Trail {
 		Deque<double[]> points = TRAILS.computeIfAbsent(Waypoints.currentDimension(mc), k -> new ArrayDeque<>());
 		points.clear();
 		points.addAll(path);
+		version++;
+	}
+
+	/** Changes whenever a trail does. */
+	public static int version() {
+		return version;
 	}
 
 	/** This dimension's trail, oldest first; a NaN point marks a break. */

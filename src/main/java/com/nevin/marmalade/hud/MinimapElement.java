@@ -112,7 +112,7 @@ public class MinimapElement extends HudElement {
 		if (cfg().players) {
 			int face = Math.clamp(cfg().playerIconSize, 4, 16);
 			for (var other : mc.level.players()) {
-				if (other == mc.player || other.isInvisibleTo(mc.player)) {
+				if (!Minimap.shows(mc, other)) {
 					continue;
 				}
 				var at = other.getPosition(partial);
@@ -224,6 +224,8 @@ public class MinimapElement extends HudElement {
 		float u = Minimap.inTexture(px), v = Minimap.inTexture(pz);
 		float perPixel = Minimap.blocksPerPixel() / Minimap.TEXTURE_SIZE;
 		int tint = Minimap.dayNightTint(mc);
+		// at night, what torches and lamps light up goes on top
+		int glow = Minimap.hasGlow() ? Minimap.glowTint(mc) : 0;
 		if (!com.nevin.marmalade.hooks.Hooks.isOk("GuiGraphicsExtractorAccessor")) {
 			// without the hook: a plain square, turned and cut off at the edges
 			g.enableScissor(0, 0, S, S);
@@ -234,6 +236,9 @@ public class MinimapElement extends HudElement {
 			g.pose().scale(scale, scale);
 			int T = Minimap.TEXTURE_SIZE;
 			g.blit(GuiPipeline.TEXTURED, Minimap.TEXTURE, -T / 2, -T / 2, u * T - T / 2F, v * T - T / 2F, T, T, T, T, T, T, tint);
+			if (glow != 0) {
+				g.blit(GuiPipeline.TEXTURED, Minimap.GLOW_TEXTURE, -T / 2, -T / 2, u * T - T / 2F, v * T - T / 2F, T, T, T, T, T, T, glow);
+			}
 			g.pose().popMatrix();
 			g.disableScissor();
 			return;
@@ -247,6 +252,11 @@ public class MinimapElement extends HudElement {
 		var texture = mc.getTextureManager().getTexture(Minimap.TEXTURE);
 		state.addGuiElement(new MapShape2D(GuiPipeline.TEXTURED, TextureSetup.singleTexture(texture.textureView(), texture.sampler()), pose,
 				c, round ? c - border : c, round, u, v, perPixel, sin, cos, tint, bounds));
+		if (glow != 0) {
+			var light = mc.getTextureManager().getTexture(Minimap.GLOW_TEXTURE);
+			state.addGuiElement(new MapShape2D(GuiPipeline.TEXTURED, TextureSetup.singleTexture(light.textureView(), light.sampler()), pose,
+					c, round ? c - border : c, round, u, v, perPixel, sin, cos, glow, bounds));
+		}
 	}
 
 	@Override

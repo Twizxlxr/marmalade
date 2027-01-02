@@ -91,6 +91,21 @@ public abstract class HudMixin {
 		com.nevin.marmalade.feature.FoodInfo.drawHealthPreview(graphics, player);
 	}
 
+	/** Smooth scrolling and menu sounds: the selector slides to the slot you pick, with a tick. */
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "extractItemHotbar", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIII)V", ordinal = 1))
+	private void marmalade$hotbarSelector(GuiGraphicsExtractor graphics, GuiPipeline pipeline, Identifier sprite, int x, int y, int w, int h,
+	                                   com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
+		float offset = 0;
+		if (this.minecraft.getCameraEntity() instanceof net.minecraft.world.entity.player.Player player) {
+			offset = com.nevin.marmalade.feature.SmoothScroll.hotbar(player, player.getInventory().getSelectedSlot());
+		}
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(offset, 0);
+		original.call(graphics, pipeline, sprite, x, y, w, h);
+		graphics.pose().popMatrix();
+	}
+
 	/** Durability: red warning icons over nearly broken items on the hotbar and offhand. */
 	@Inject(method = "extractItemHotbar", at = @At("TAIL"))
 	private void marmalade$hotbarWarnings(GuiGraphicsExtractor graphics, CallbackInfo ci) {
@@ -114,7 +129,8 @@ public abstract class HudMixin {
 			target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIII)V",
 			ordinal = 0, shift = At.Shift.AFTER))
 	private void marmalade$targetCrosshair(GuiGraphicsExtractor graphics, CallbackInfo ci) {
-		if (ConfigManager.get().crosshair.enabled && this.minecraft.crosshairPickEntity instanceof LivingEntity) {
+		if (ConfigManager.get().crosshair.enabled && this.minecraft.crosshairPickEntity instanceof LivingEntity target
+				&& !com.nevin.marmalade.feature.LookAtInfo.hidden(this.minecraft, target)) {
 			graphics.blitSprite(GuiPipeline.CROSSHAIR, TARGET_CROSSHAIR, (graphics.guiWidth() - 15) / 2, (graphics.guiHeight() - 15) / 2, 15, 15);
 		}
 	}
@@ -139,7 +155,7 @@ public abstract class HudMixin {
 	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "onDisconnected", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/ChatComponent;clearMessages(Z)V"))
 	private void marmalade$keepChat(net.minecraft.client.gui.components.ChatComponent chat, boolean history, com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
 		if (com.nevin.marmalade.config.ConfigManager.get().chat.keepOnLeave) {
-			chat.addClientSystemMessage(net.minecraft.network.chat.Component.literal("\u2500\u2500\u2500\u2500\u2500  Left  \u2500\u2500\u2500\u2500\u2500").withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+			chat.addClientSystemMessage(net.minecraft.network.chat.Component.literal("\u2500\u2500\u2500\u2500\u2500  Left  \u2500\u2500\u2500\u2500\u2500").withColor(com.nevin.marmalade.feature.ChatTweaks.QUIET));
 		} else {
 			original.call(chat, history);
 		}

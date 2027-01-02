@@ -151,8 +151,8 @@ public class ScreenshotViewerScreen extends Screen {
 		for (String b : buttons()) {
 			int w = buttonWidth(b);
 			boolean over = mx >= x && mx < x + w && my >= y && my < y + 16;
-			g.fill(x, y, x + w, y + 16, over ? 0xC0404040 : 0xA0202020);
-			g.centeredText(font, b, x + w / 2, y + 4, b.startsWith("Really") ? 0xFFFF6666 : 0xFFFFFFFF);
+			Ui.button(g, x, y, w, 16, over, over ? 0xC0404040 : 0xA0202020);
+			Ui.label(g, font, b, x + w / 2, y + 4, b.startsWith("Really") ? 0xFFFF6666 : 0xFFFFFFFF);
 			x += w + 4;
 		}
 		super.extractRenderState(g);

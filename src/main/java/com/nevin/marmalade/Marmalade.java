@@ -65,6 +65,7 @@ public class Marmalade implements ClientModInitializer {
 		Hooks.tick("Chest memory", () -> com.nevin.marmalade.feature.ChestMemory.tick(mc));
 		Hooks.tick("World map", () -> com.nevin.marmalade.feature.MapStore.tick(mc));
 		Hooks.tick("Minimap", () -> com.nevin.marmalade.feature.Minimap.tick(mc));
+		Hooks.tick("Item list", () -> com.nevin.marmalade.recipes.ItemListOverlay.tick(mc));
 		Hooks.tick("Portal memory", () -> com.nevin.marmalade.feature.PortalMemory.tick(mc));
 		Hooks.tick("Trail", () -> com.nevin.marmalade.feature.Trail.tick(mc));
 		while (Keybinds.MINIMAP_ZOOM.consumeClick()) {
@@ -75,6 +76,7 @@ public class Marmalade implements ClientModInitializer {
 				mc.gui.setScreen(new com.nevin.marmalade.gui.WorldMapScreen(null));
 			}
 		}
+		com.nevin.marmalade.gui.ChestSearchScreen.openNext();
 		while (Keybinds.FIND_ITEM.consumeClick()) {
 			if (mc.gui.screen() == null && mc.player != null) {
 				mc.gui.setScreen(new com.nevin.marmalade.gui.ChestSearchScreen(null));

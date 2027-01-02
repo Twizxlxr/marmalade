@@ -33,7 +33,6 @@ public class SettingsScreen extends Screen {
 	private static final int TEXT_DIM = 0xFFA0A0A0;
 	private static final int TEXT_FAINT = 0xFF606060;
 	private static final int TEXT_CHANGED = 0xFFFFE066;
-	private static final int TRACK = 0xFF4A4A4A;
 
 	private static final int PAD = 8;
 	private static final int SIDEBAR_W = 130;
@@ -54,6 +53,8 @@ public class SettingsScreen extends Screen {
 	private ModConfig edited;
 	private int pageIndex;
 	private double scroll;
+	private final com.nevin.marmalade.feature.SmoothScroll.Glide glide = new com.nevin.marmalade.feature.SmoothScroll.Glide();
+	private final com.nevin.marmalade.feature.SmoothScroll.Glide sidebarGlide = new com.nevin.marmalade.feature.SmoothScroll.Glide();
 	private SliderOption dragging;
 	/** Set when a button opened another screen that may change settings directly (like the HUD editor). */
 	private boolean refreshOnReturn;
@@ -101,7 +102,7 @@ public class SettingsScreen extends Screen {
 		} else {
 			descW = 0;
 		}
-		searchBox = new net.minecraft.client.gui.components.EditBox(font, PAD, 24, SIDEBAR_W - PAD * 2, 16, Component.literal("Search settings"));
+		searchBox = new Ui.Box(font, PAD, 24, SIDEBAR_W - PAD * 2, 16, Component.literal("Search settings"));
 		searchBox.setMaxLength(40);
 		searchBox.setHint(Component.literal("Search...").withStyle(ChatFormatting.DARK_GRAY));
 		searchBox.setValue(query);
@@ -274,6 +275,8 @@ public class SettingsScreen extends Screen {
 	public void extractRenderState(GuiGraphicsExtractor g) {
 		int mx = g.mouseX();
 		int my = g.mouseY();
+		scroll = glide.frame(scroll);
+		sidebarScroll = sidebarGlide.frame(sidebarScroll);
 		drawSidebar(g, mx, my);
 		drawList(g, mx, my);
 		drawButtons(g, mx, my);
@@ -281,24 +284,28 @@ public class SettingsScreen extends Screen {
 	}
 
 	private void drawSidebar(GuiGraphicsExtractor g, int mx, int my) {
-		g.fill(0, 0, SIDEBAR_W, height, SIDEBAR_BG);
-		g.text(font, Component.literal("Marmalade").withStyle(ChatFormatting.BOLD), PAD, 11, TEXT, false);
+		Ui.panel(g, 0, 0, SIDEBAR_W, height, SIDEBAR_BG, 0);
+		if (!Ui.isDefault()) {
+			Ui.panel(g, SIDEBAR_W, 0, width - SIDEBAR_W, height, 0, 0);
+		}
+		Ui.text(g, font, Component.literal("Marmalade").withStyle(ChatFormatting.BOLD), PAD, 11, TEXT, false);
 		clampSidebarScroll();
-		g.enableScissor(0, PAGES_TOP - 2, SIDEBAR_W, height);
+		int pad = Ui.isDefault() ? 0 : 4; // the window's frame
+		g.enableScissor(0, PAGES_TOP - 2, SIDEBAR_W, height - pad);
 		for (int i = 0; i < pages.size(); i++) {
 			Page p = pages.get(i);
 			int y = PAGES_TOP + i * PAGE_ENTRY_H - (int) sidebarScroll;
 			boolean hovered = mx >= 0 && mx < SIDEBAR_W && my >= y && my < y + PAGE_ENTRY_H;
 			if (i == pageIndex && !searching()) {
-				g.fill(0, y, SIDEBAR_W, y + PAGE_ENTRY_H, 0x40FFFFFF);
-				g.fill(0, y, 2, y + PAGE_ENTRY_H, ACCENT);
+				Ui.highlight(g, pad, y, SIDEBAR_W - pad * 2, PAGE_ENTRY_H, 0x40FFFFFF);
+				Ui.accent(g, pad, y, 2, PAGE_ENTRY_H);
 			} else if (hovered) {
-				g.fill(0, y, SIDEBAR_W, y + PAGE_ENTRY_H, 0x20FFFFFF);
+				Ui.row(g, pad, y, SIDEBAR_W - pad * 2, PAGE_ENTRY_H, true, 0x20FFFFFF);
 			}
 			int color = i == pageIndex && !searching() ? TEXT : (p.active ? 0xFFD0D0D0 : TEXT_DIM);
-			g.text(font, p.name, PAD + 2, y + 5, color, false);
+			Ui.text(g, font, p.name, PAD + 2, y + 5, color, false);
 			if (!p.active) {
-				g.text(font, "soon", SIDEBAR_W - PAD - font.width("soon"), y + 5, TEXT_FAINT, false);
+				Ui.text(g, font, "soon", SIDEBAR_W - PAD - font.width("soon"), y + 5, TEXT_FAINT, false);
 			}
 		}
 		g.disableScissor();
@@ -307,27 +314,29 @@ public class SettingsScreen extends Screen {
 		if (total > visible) {
 			int barH = Math.max(16, visible * visible / total);
 			int barY = PAGES_TOP + (int) ((visible - barH) * (sidebarScroll / (total - visible)));
-			g.fill(SIDEBAR_W - 2, barY, SIDEBAR_W, barY + barH, 0x80FFFFFF);
+			Ui.scrollbar(g, SIDEBAR_W - 2 - pad, barY, 2, Math.min(barH, height - pad - barY), 0x80FFFFFF);
 		}
 	}
 
 	private void drawList(GuiGraphicsExtractor g, int mx, int my) {
 		Page p = page();
-		g.text(font, Component.literal(p.name).withStyle(ChatFormatting.BOLD), listX, 11, TEXT, false);
+		Ui.text(g, font, Component.literal(p.name).withStyle(ChatFormatting.BOLD), listX, 11, TEXT, false);
 		if (searching() && p.groups.isEmpty()) {
-			g.text(font, "No settings match \"" + query.trim() + "\"", listX, listTop + 4, TEXT_DIM, false);
+			Ui.text(g, font, "No settings match \"" + query.trim() + "\"", listX, listTop + 4, TEXT_DIM, false);
 		}
 		if (!p.active) {
 			String note = "Not built yet: these settings save, but do nothing until this feature is added.";
-			g.text(font, note, listX + font.width(p.name) + 14, 11, TEXT_FAINT, false);
+			Ui.text(g, font, note, listX + font.width(p.name) + 14, 11, TEXT_FAINT, false);
 		}
 
 		Row hovered = dragging == null ? rowAt(mx, my) : null;
 		g.enableScissor(listX, listTop, listX + listW, listBottom);
+		g.pose().pushMatrix();
+		g.pose().translate(0, -com.nevin.marmalade.feature.SmoothScroll.fraction(scroll));
 		for (Object item : layout()) {
 			if (item instanceof Title title) {
 				int y = listTop + title.y() - (int) scroll;
-				g.text(font, title.text(), listX + 2, y + 2, ACCENT, false);
+				Ui.text(g, font, title.text(), listX + 2, y + 2, ACCENT, false);
 			} else if (item instanceof Row row) {
 				int y = rowScreenY(row);
 				if (y + ROW_H < listTop || y > listBottom) {
@@ -337,6 +346,7 @@ public class SettingsScreen extends Screen {
 				drawRow(g, row.option(), y, isHovered, mx);
 			}
 		}
+		g.pose().popMatrix();
 		g.disableScissor();
 
 		int content = contentHeight();
@@ -345,7 +355,7 @@ public class SettingsScreen extends Screen {
 			int barH = Math.max(20, visible * visible / content);
 			int barY = listTop + (int) ((visible - barH) * (scroll / (content - visible)));
 			g.fill(listX + listW + 2, listTop, listX + listW + 4, listBottom, 0x40000000);
-			g.fill(listX + listW + 2, barY, listX + listW + 4, barY + barH, 0xA0FFFFFF);
+			Ui.scrollbar(g, listX + listW + 2, barY, 2, barH, 0xA0FFFFFF);
 		}
 
 		Option<?> described = dragging != null ? dragging : (hovered != null ? hovered.option() : null);
@@ -355,9 +365,9 @@ public class SettingsScreen extends Screen {
 	}
 
 	private void drawRow(GuiGraphicsExtractor g, Option<?> option, int y, boolean hovered, int mx) {
-		g.fill(listX, y, listX + listW, y + ROW_H - 1, hovered ? ROW_BG_HOVER : ROW_BG);
+		Ui.row(g, listX, y, listW, ROW_H - 1, hovered, hovered ? ROW_BG_HOVER : ROW_BG);
 		boolean changed = option.isChanged(edited, ConfigManager.get());
-		g.text(font, changed ? option.name + " *" : option.name, listX + 6, y + 5, changed ? TEXT_CHANGED : TEXT, false);
+		Ui.text(g, font, changed ? option.name + " *" : option.name, listX + 6, y + 5, changed ? TEXT_CHANGED : TEXT, false);
 
 		int cx = controlX();
 		int right = listX + listW - 6;
@@ -365,41 +375,36 @@ public class SettingsScreen extends Screen {
 			boolean on = bool.get(edited);
 			int bx = right - 10;
 			int by = y + 4;
-			g.outline(bx, by, 10, 10, on ? ACCENT : TEXT_DIM);
-			if (on) {
-				g.fill(bx + 2, by + 2, bx + 8, by + 8, ACCENT);
-			}
+			Ui.checkbox(g, bx, by, on, hovered);
 		} else if (option instanceof SliderOption slider) {
 			String value = slider.valueText(edited);
 			int trackX = cx + 34;
 			int trackW = right - trackX;
 			int trackY = y + 8;
-			g.text(font, value, trackX - 6 - font.width(value), y + 5, hovered ? TEXT : 0xFFD0D0D0, false);
-			g.fill(trackX, trackY, trackX + trackW, trackY + 2, TRACK);
+			Ui.text(g, font, value, trackX - 6 - font.width(value), y + 5, hovered ? TEXT : 0xFFD0D0D0, false);
 			int knob = trackX + (int) Math.round(slider.fraction(edited) * (trackW - 3));
-			g.fill(trackX, trackY, knob, trackY + 2, ACCENT);
-			g.fill(knob, y + 4, knob + 3, y + 13, hovered ? TEXT : 0xFFD0D0D0);
+			Ui.slider(g, trackX, trackY, trackW, knob, hovered);
 		} else if (option instanceof EnumOption<?> e) {
 			String value = e.valueText(edited);
 			int color = hovered ? TEXT : 0xFFD0D0D0;
-			g.text(font, value, right - font.width(value), y + 5, color, false);
+			Ui.text(g, font, value, right - font.width(value), y + 5, color, false);
 			if (hovered) {
-				g.text(font, "\u2039", right - font.width(value) - 8, y + 5, ACCENT, false);
+				Ui.text(g, font, "\u2039", right - font.width(value) - 8, y + 5, ACCENT, false);
 			}
 		} else if (option instanceof ColorPreviewOption preview) {
 			int rgb = preview.get(edited) & 0xFFFFFF;
 			String hex = preview.valueText(edited);
 			g.fill(right - 30, y + 3, right, y + ROW_H - 4, 0xFF000000 | rgb);
 			g.outline(right - 30, y + 3, 30, ROW_H - 7, TEXT_DIM);
-			g.text(font, hex, right - 36 - font.width(hex), y + 5, TEXT_DIM, false);
+			Ui.text(g, font, hex, right - 36 - font.width(hex), y + 5, TEXT_DIM, false);
 		} else if (option instanceof ButtonOption button) {
 			boolean sure = confirm.asking(button);
 			String label = sure ? Confirm.LABEL : button.buttonText;
 			int bw = font.width(label) + 12;
 			int bx = right - bw;
 			boolean over = hovered && mx >= bx;
-			g.fill(bx, y + 2, right, y + ROW_H - 3, sure ? 0xC0A03030 : over ? 0x60FFFFFF : 0x30FFFFFF);
-			g.text(font, label, bx + 6, y + 5, TEXT, false);
+			Ui.button(g, bx, y + 2, bw, ROW_H - 5, over, false, true, sure, sure ? 0xC0A03030 : over ? 0x60FFFFFF : 0x30FFFFFF);
+			g.text(font, label, bx + 6, y + 5, Ui.labelInk(TEXT), false);
 		}
 	}
 
@@ -418,12 +423,11 @@ public class SettingsScreen extends Screen {
 			x = Math.min(mx + 12, width - w - 4);
 			y = Math.min(my + 12, height - h - 4);
 		}
-		g.fill(x, y, x + w, y + h, 0xE0000000);
-		g.fill(x, y, x + w, y + 1, ACCENT);
-		g.text(font, Component.literal(option.name).withStyle(ChatFormatting.BOLD), x + 6, y + 8, TEXT, false);
+		Ui.panel(g, x, y, w, h, 0xE0000000, ACCENT);
+		Ui.text(g, font, Component.literal(option.name).withStyle(ChatFormatting.BOLD), x + 6, y + 8, TEXT, false);
 		int ly = y + 22;
 		for (FormattedCharSequence line : lines) {
-			g.text(font, line, x + 6, ly, TEXT_DIM, false);
+			Ui.text(g, font, line, x + 6, ly, TEXT_DIM, false);
 			ly += 10;
 		}
 	}
@@ -461,16 +465,16 @@ public class SettingsScreen extends Screen {
 			int x = buttonX(action);
 			int y = buttonY();
 			int bg = !enabled ? 0x60000000 : (over == action ? 0xC0303030 : 0x90000000);
-			g.fill(x, y, x + BUTTON_W, y + BUTTON_H, bg);
+			Ui.button(g, x, y, BUTTON_W, BUTTON_H, over == action, false, enabled, false, bg);
 			if (enabled && action == Action.APPLY) {
-				g.fill(x, y + BUTTON_H - 1, x + BUTTON_W, y + BUTTON_H, ACCENT);
+				Ui.accent(g, x, y + BUTTON_H - 1, BUTTON_W, 1);
 			}
 			String label = switch (action) {
 				case UNDO -> "Undo";
 				case APPLY -> "Apply";
 				case DONE -> "Done";
 			};
-			g.centeredText(font, label, x + BUTTON_W / 2, y + 6, enabled ? TEXT : TEXT_FAINT);
+			Ui.label(g, font, label, x + BUTTON_W / 2, y + 6, enabled ? TEXT : TEXT_FAINT);
 		}
 	}
 
@@ -596,19 +600,19 @@ public class SettingsScreen extends Screen {
 	@Override
 	public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
 		if (mx < SIDEBAR_W && my >= PAGES_TOP) {
-			sidebarScroll -= scrollY * PAGE_ENTRY_H * 2;
-			clampSidebarScroll();
+			sidebarScroll = sidebarGlide.by(sidebarScroll, -scrollY * PAGE_ENTRY_H * 2, pages.size() * PAGE_ENTRY_H - (height - PAGES_TOP));
 			return true;
 		}
 		Row row = rowAt(mx, my);
 		// Shift + scroll over a slider nudges it one step; plain scrolling moves the list.
 		if (row != null && row.option() instanceof SliderOption slider && hasShiftDown()) {
-			slider.nudge(edited, scrollY > 0 ? 1 : -1);
+			if (scrollY != 0) {
+				slider.nudge(edited, scrollY > 0 ? 1 : -1);
+			}
 			return true;
 		}
 		if (mx >= listX && mx < listX + listW + 6) {
-			scroll -= scrollY * ROW_H * 2;
-			clampScroll();
+			scroll = glide.by(scroll, -scrollY * ROW_H * 2, contentHeight() - (listBottom - listTop));
 			return true;
 		}
 		return super.mouseScrolled(mx, my, scrollX, scrollY);

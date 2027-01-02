@@ -25,13 +25,22 @@ public final class Dots {
 		at[count++] = y;
 	}
 
-	/** Draws the dots added since the last time, each size by size GUI pixels from its top left corner. */
-	public void draw(GuiGraphicsExtractor g, float size, int color) {
-		if (count == 0) {
-			return;
-		}
+	/** The dots added since the last time, to draw now or again later. */
+	public float[] take() {
 		float[] dots = Arrays.copyOf(at, count);
 		count = 0;
+		return dots;
+	}
+
+	/** Draws the dots added since the last time, each size by size GUI pixels from its top left corner. */
+	public void draw(GuiGraphicsExtractor g, float size, int color) {
+		draw(g, take(), size, color);
+	}
+
+	public static void draw(GuiGraphicsExtractor g, float[] dots, float size, int color) {
+		if (dots.length == 0) {
+			return;
+		}
 		if (!Hooks.isOk("GuiGraphicsExtractorAccessor")) {
 			for (int i = 0; i < dots.length; i += 2) {
 				g.pose().pushMatrix();

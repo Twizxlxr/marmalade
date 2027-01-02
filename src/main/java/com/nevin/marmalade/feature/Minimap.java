@@ -11,11 +11,14 @@ import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.DataLayer;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.MapColor;
@@ -23,7 +26,8 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryUtil;
 
 /**
- * A surface-only minimap in vanilla map colours: no caves, no mobs. Each loaded chunk's colours are worked
+ * A surface-only minimap in vanilla map colours: no caves, no mobs. Under a roof (the Nether) it shows the floor at
+ * your height, in layers. Each loaded chunk's colours are worked
  * out from the top block (shaded by height like a held map) and kept, refreshing a few chunks per tick.
  * They go into one fixed, north-up texture with a pixel per block; the HUD slides and turns that picture, so
  * blocks keep their shape at every angle.
@@ -45,10 +49,13 @@ public final class Minimap {
 	/** Even with the same surface, work a chunk out again after this long (for changes under water or glass). */
 	private static final int REWORK_MS = 60_000;
 	private static final int CHUNKS_PER_TICK = 6;
+	/** Of those, how many may be ones already mapped, so the rest of the map gets its turn. */
+	private static final int REFRESHES_PER_TICK = 4;
 	public static final Identifier TEXTURE = Identifier.fromNamespaceAndPath(Marmalade.ID, "minimap");
+	public static final Identifier GLOW_TEXTURE = Identifier.fromNamespaceAndPath(Marmalade.ID, "minimap_light");
 
 	/** @param surface a fingerprint of the chunk's top blocks and heights, to notice when nothing changed; {@code worked} when it was last worked out in full */
-	private record ChunkColors(int[] argb, long made, long surface, long worked) {
+	private record ChunkColors(int[] argb, long made, long surface, long worked, int layer, int from) {
 	}
 
 	private static final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<ChunkColors> chunks = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
@@ -65,6 +72,11 @@ public final class Minimap {
 	private static @Nullable ClientLevel cachedFor;
 	private static @Nullable TextureResources texture;
 	private static @Nullable ByteBuffer pixels;
+	/** The same picture with only what torches, lamps and lava light up, for the night. */
+	private static @Nullable TextureResources glowTexture;
+	private static @Nullable ByteBuffer glowPixels;
+	/** Which parts of the texture have light in them. */
+	private static final java.util.BitSet LIT = new java.util.BitSet();
 	private static int zoom = 1;
 
 	private Minimap() {
@@ -97,6 +109,16 @@ public final class Minimap {
 		zoom = (zoom + 1) % ZOOMS.length;
 	}
 
+	/** Is another player drawn on the maps? Not yourself, and nobody who's invisible to you or in spectator mode. */
+	public static boolean shows(Minecraft mc, net.minecraft.world.entity.player.Player other) {
+		if (other == mc.player || other.isInvisibleTo(mc.player) || other.isSpectator()) {
+			return false;
+		}
+		// the player keeps the tab list entry it first had, so ask for the one that's there now too
+		var entry = mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(other.getUUID());
+		return entry == null || entry.getGameMode() != net.minecraft.world.level.GameType.SPECTATOR;
+	}
+
 	/** Every dimension has a map now: roofed ones (the Nether) show the floor at your height. */
 	public static boolean hasSurface(ClientLevel level) {
 		return true;
@@ -105,6 +127,19 @@ public final class Minimap {
 	/** Dimensions with a roof, mapped at your height rather than from the sky. */
 	public static boolean roofed(ClientLevel level) {
 		return level.dimensionType().hasCeiling();
+	}
+
+	/** The layer being mapped: by your height in roofed dimensions, otherwise always the whole. */
+	private static int layer = MapStore.WHOLE;
+
+	public static int layer() {
+		return layer;
+	}
+
+	/** The layer for standing at a height. Two blocks past the edge still counts, so a step or a jump there doesn't switch back and forth. */
+	static int layerAt(int current, int feetY) {
+		int bottom = current * MapStore.LAYER;
+		return current != MapStore.WHOLE && feetY >= bottom - 2 && feetY < bottom + MapStore.LAYER + 2 ? current : Math.floorDiv(feetY, MapStore.LAYER);
 	}
 
 	/** In roofed dimensions: the height the floor is looked for from (just above your feet). */
@@ -118,7 +153,8 @@ public final class Minimap {
 
 	/**
 	 * The top block of a column: from the height map under open sky, or in roofed dimensions the floor below
-	 * your level (out of any rock you're in, then down through air). MIN_VALUE when the chunk isn't loaded.
+	 * your level (out of any rock you're in, then down through air). MIN_VALUE when the chunk isn't loaded, or there's
+	 * only rock.
 	 */
 	static int surface(ClientLevel level, int x, int z) {
 		return surface(level, chunk(level, x >> 4, z >> 4), x, z);
@@ -137,6 +173,9 @@ public final class Minimap {
 		while (y > min && y > limit && !open(chunk, SCAN.set(x, y, z))) {
 			y--;
 		}
+		if (!open(chunk, SCAN.set(x, y, z))) {
+			return Integer.MIN_VALUE; // solid rock all the way down
+		}
 		limit = y - 96;
 		while (y > min && y > limit && open(chunk, SCAN.set(x, y, z))) {
 			y--;
@@ -154,9 +193,13 @@ public final class Minimap {
 	}
 
 	/** How old a chunk's colours may get: what you can see on the map stays fresh, the rest is only for the world map. */
-	private static int refreshMs(ClientLevel level, int ring) {
-		return ring <= 4 || roofed(level) ? REFRESH_MS : ring <= 8 ? REFRESH_MS * 2 : REFRESH_MS * 6;
+	private static int refreshMs(int ring) {
+		return ring <= 4 ? REFRESH_MS : ring <= 8 ? REFRESH_MS * 2 : REFRESH_MS * 6;
 	}
+
+	/** Chunks with nothing to draw in them (void, or not filled in yet), and when to look at them again. */
+	private static final it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap NOTHING = new it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap();
+	private static final int NOTHING_MS = 1000;
 
 	// ---------------------------------------------------------------- colours per chunk
 
@@ -165,6 +208,7 @@ public final class Minimap {
 		if (level != cachedFor) {
 			forgetChunks();
 			cachedFor = level;
+			layer = MapStore.WHOLE;
 		}
 		boolean record = ConfigManager.get().minimap.worldMap;
 		if (!(enabled() || record) || level == null || mc.player == null || !hasSurface(level)) {
@@ -172,7 +216,12 @@ public final class Minimap {
 		}
 		// refresh the chunks nearest you first: missing ones, then ones older than a few seconds
 		ChunkPos centre = mc.player.chunkPosition();
-		scanFromY = mc.player.getBlockY() + 2;
+		scanFromY = roofed(level) ? mc.player.getBlockY() + 2 : 0;
+		int nowIn = roofed(level) ? layerAt(layer, mc.player.getBlockY()) : MapStore.WHOLE;
+		if (nowIn != layer) {
+			layer = nowIn;
+			redraw(); // the parts that come from what's saved are of another layer now
+		}
 		int reach = (int) Math.ceil(radiusBlocks() * 1.5 / 16) + 1;
 		if (record) {
 			// the world map remembers everything loaded around you
@@ -180,12 +229,12 @@ public final class Minimap {
 		}
 		long tickStarted = System.nanoTime();
 		long now = System.currentTimeMillis();
-		int done = 0;
+		int done = 0, refreshed = 0;
 		int budget = CHUNKS_PER_TICK;
 		// never more than about 1.5 ms of mapping in one tick, however many chunks are waiting
 		long deadline = tickStarted + 1_500_000L;
 		for (int ring = 0; ring <= reach && done < budget; ring++) {
-			int maxAge = refreshMs(level, ring);
+			int maxAge = refreshMs(ring);
 			for (int dx = -ring; dx <= ring && done < budget; dx++) {
 				for (int dz = -ring; dz <= ring && done < budget; dz++) {
 					if (Math.max(Math.abs(dx), Math.abs(dz)) != ring) {
@@ -195,32 +244,47 @@ public final class Minimap {
 					int cz = centre.z() + dz;
 					long key = ChunkPos.pack(cx, cz);
 					ChunkColors cached = chunks.get(key);
-					// fill in missing chunks quickly after joining; refresh old ones gently
-					if (cached == null && loaded(level, cx, cz)) {
-						budget = Math.max(budget, 32);
+					boolean missing = cached == null || cached.layer() != layer;
+					if (missing ? now < NOTHING.get(key) : refreshed >= REFRESHES_PER_TICK
+							|| now - cached.made() <= (cached.from() == scanFromY ? maxAge : REFRESH_MS)) {
+						continue;
 					}
-					if ((cached == null || now - cached.made() > maxAge) && loaded(level, cx, cz)) {
+					if (loaded(level, cx, cz)) {
+						if (missing) {
+							// fill in missing chunks quickly after joining; refresh old ones gently
+							budget = Math.max(budget, 32);
+						} else {
+							refreshed++;
+						}
 						if (done > 0 && System.nanoTime() > deadline) {
 							budget = done;
 							break;
 						}
 						long surface = readSurface(level, cx, cz);
 						if (cached != null && cached.surface() == surface && now - cached.worked() < REWORK_MS) {
-							chunks.put(key, new ChunkColors(cached.argb(), now, surface, cached.worked()));
+							if (cached.layer() != layer && record) {
+								MapStore.putChunk(layer, cx, cz, cached.argb());
+							}
+							chunks.put(key, new ChunkColors(cached.argb(), now, surface, cached.worked(), layer, scanFromY));
 							done++;
 							continue;
 						}
 						int[] colors = colors(level, cx, cz);
 						if (colors != null) {
 							boolean same = cached != null && java.util.Arrays.equals(cached.argb(), colors);
-							chunks.put(key, new ChunkColors(same ? cached.argb() : colors, now, surface, now));
+							chunks.put(key, new ChunkColors(same ? cached.argb() : colors, now, surface, now, layer, scanFromY));
 							if (!same) {
 								changed.add(key);
 								if (record) {
-									MapStore.putChunk(cx, cz, colors);
+									MapStore.putChunk(MapStore.WHOLE, cx, cz, colors);
 									BiomeMap.putChunk(level, cx, cz);
 								}
 							}
+							if (record && layer != MapStore.WHOLE && (!same || cached.layer() != layer)) {
+								MapStore.putChunk(layer, cx, cz, colors);
+							}
+						} else {
+							NOTHING.put(key, now + NOTHING_MS);
 						}
 						done++;
 					}
@@ -241,7 +305,15 @@ public final class Minimap {
 	/** The heights read by readSurface: the chunk plus one row to the north and west. */
 	private static final int[] HEIGHTS = new int[17 * 17];
 
-	/** Reads a chunk's heights into HEIGHTS, and returns a fingerprint of them and its top blocks. */
+	/** The light on each of those columns, from blocks (not the sky). */
+	private static final int[] LIGHTS = new int[16 * 16];
+
+	/** Is the light on the ground worth keeping? Only where there are nights. Kept with the setting off too, so it's there when it's turned on. */
+	private static boolean lights(ClientLevel level) {
+		return level.dimensionType().hasSkyLight();
+	}
+
+	/** Reads a chunk's heights and light into HEIGHTS and LIGHTS, and returns a fingerprint of them and its top blocks. */
 	private static long readSurface(ClientLevel level, int cx, int cz) {
 		ChunkAccess chunk = chunk(level, cx, cz);
 		int[] heights = HEIGHTS;
@@ -261,12 +333,33 @@ public final class Minimap {
 				}
 			}
 		}
+		var engine = lights(level) ? level.getLightEngine().getLayerListener(LightLayer.BLOCK) : null;
+		DataLayer section = null;
+		int sectionY = Integer.MIN_VALUE;
+		for (int i = 0; i < 256; i++) {
+			int light = 0;
+			int height = heights[(i >> 4) * 17 + 17 + (i & 15) + 1];
+			if (engine != null && height != Integer.MIN_VALUE) {
+				// just above the ground, where a torch would stand
+				int y = height + 1;
+				if (y >> 4 != sectionY) {
+					sectionY = y >> 4;
+					section = engine.getDataLayerData(SectionPos.of(cx, sectionY, cz));
+				}
+				light = section == null ? 0 : section.get(i & 15, y & 15, i >> 4);
+			}
+			LIGHTS[i] = light;
+			print = print * 31 + light;
+		}
 		return print;
 	}
 
 	/** Null while the chunk has no height data yet (just after it arrives), so it's tried again next tick. */
 	private static int[] colors(ClientLevel level, int cx, int cz) {
 		int[] out = new int[256];
+		// under a roof, solid rock at your height stays open, so what's known of it isn't covered up
+		boolean roofed = roofed(level);
+		int unknown = roofed ? 0 : UNKNOWN;
 		ChunkAccess chunk = chunk(level, cx, cz);
 		if (chunk == null) {
 			return null;
@@ -281,7 +374,7 @@ public final class Minimap {
 				int z = cz * 16 + lz;
 				int top = heights[(lz + 1) * 17 + lx + 1];
 				if (top == Integer.MIN_VALUE) {
-					out[lz * 16 + lx] = UNKNOWN;
+					out[lz * 16 + lx] = unknown;
 					continue;
 				}
 				MapColor color = MapColor.NONE;
@@ -297,7 +390,7 @@ public final class Minimap {
 					}
 				}
 				if (color == MapColor.NONE) {
-					out[lz * 16 + lx] = UNKNOWN;
+					out[lz * 16 + lx] = unknown;
 					continue;
 				}
 				// a thin snow layer doesn't count in the height map, so look one block up for it
@@ -335,10 +428,14 @@ public final class Minimap {
 					pos.set(x, y, z);
 					out[lz * 16 + lx] = MapShading.land(blockColor(level, pos, state, color, textures), y, toNorth, toWest, northWest);
 				}
+				int light = LIGHTS[lz * 16 + lx];
+				if (light != 0) {
+					out[lz * 16 + lx] = MapStore.withLight(out[lz * 16 + lx], light);
+				}
 				known++;
 			}
 		}
-		return known == 0 ? null : out;
+		return known == 0 && !roofed ? null : out;
 	}
 
 	private static int orSelf(int neighbour, int self) {
@@ -379,12 +476,24 @@ public final class Minimap {
 	public static void forgetChunks() {
 		chunks.clear();
 		changed.clear();
+		NOTHING.clear();
 		allChanged = true;
+	}
+
+	/** Test runs: is this chunk mapped at your height? */
+	public static boolean mappedNow(int cx, int cz) {
+		ChunkColors chunk = chunks.get(ChunkPos.pack(cx, cz));
+		return chunk != null && chunk.layer() == layer;
 	}
 
 	public static int debugColorAt(int x, int z) {
 		ChunkColors chunk = chunks.get(ChunkPos.pack(x >> 4, z >> 4));
-		return chunk == null ? UNKNOWN : chunk.argb()[(z & 15) * 16 + (x & 15)];
+		return chunk == null ? UNKNOWN : chunk.argb()[(z & 15) * 16 + (x & 15)] | 0xFF000000;
+	}
+
+	public static int debugLightAt(int x, int z) {
+		ChunkColors chunk = chunks.get(ChunkPos.pack(x >> 4, z >> 4));
+		return chunk == null ? 0 : MapStore.light(chunk.argb()[(z & 15) * 16 + (x & 15)]);
 	}
 
 	// ---------------------------------------------------------------- the picture
@@ -403,12 +512,15 @@ public final class Minimap {
 		long started = System.nanoTime();
 		MapPerf.minimapFrames++;
 		if (texture == null) {
-			NativeImage blank = new NativeImage(TEXTURE_SIZE, TEXTURE_SIZE, true);
-			texture = TextureResources.from2dImage(() -> "Marmalade minimap", blank,
-					RenderSystem.getSamplerCache().getRepeat(com.mojang.renderpearl.api.textures.FilterMode.NEAREST));
+			try (NativeImage blank = new NativeImage(TEXTURE_SIZE, TEXTURE_SIZE, true)) {
+				var sampler = RenderSystem.getSamplerCache().getRepeat(com.mojang.renderpearl.api.textures.FilterMode.NEAREST);
+				texture = TextureResources.from2dImage(() -> "Marmalade minimap", blank, sampler);
+				glowTexture = TextureResources.from2dImage(() -> "Marmalade minimap light", blank, sampler);
+			}
 			mc.getTextureManager().registerProvider(TEXTURE, new ExternalTextureProvider(texture));
-			blank.close();
+			mc.getTextureManager().registerProvider(GLOW_TEXTURE, new ExternalTextureProvider(glowTexture));
 			pixels = MemoryUtil.memAlloc(TEXTURE_SIZE * TEXTURE_SIZE * 4);
+			glowPixels = MemoryUtil.memAlloc(TEXTURE_SIZE * TEXTURE_SIZE * 4);
 			allChanged = true;
 		}
 		limit = MapLimit.here(mc);
@@ -434,11 +546,13 @@ public final class Minimap {
 			for (int cz = originZ; cz < originZ + TEXTURE_CHUNKS; cz++) {
 				for (int cx = originX; cx < originX + TEXTURE_CHUNKS; cx++) {
 					int slot = slot(cx, cz);
-					putPixels(cx, cz, (slot / TEXTURE_CHUNKS * 16 * TEXTURE_SIZE + slot % TEXTURE_CHUNKS * 16) * 4, TEXTURE_SIZE * 4);
+					boolean lit = putPixels(cx, cz, (slot / TEXTURE_CHUNKS * 16 * TEXTURE_SIZE + slot % TEXTURE_CHUNKS * 16) * 4, TEXTURE_SIZE * 4);
+					LIT.set(slot, lit);
 					held[slot] = ChunkPos.pack(cx, cz);
 				}
 			}
-			upload(0, 0, TEXTURE_SIZE);
+			upload(texture, pixels, 0, 0, TEXTURE_SIZE);
+			upload(glowTexture, glowPixels, 0, 0, TEXTURE_SIZE);
 			MapPerf.minimapRebuilds++;
 		} else {
 			for (long key : changed) {
@@ -446,8 +560,12 @@ public final class Minimap {
 				int cz = ChunkPos.getZ(key);
 				if (cx >= originX && cz >= originZ && cx < originX + TEXTURE_CHUNKS && cz < originZ + TEXTURE_CHUNKS) {
 					int slot = slot(cx, cz);
-					putPixels(cx, cz, 0, 16 * 4);
-					upload(slot % TEXTURE_CHUNKS * 16, slot / TEXTURE_CHUNKS * 16, 16);
+					boolean lit = putPixels(cx, cz, 0, 16 * 4);
+					upload(texture, pixels, slot % TEXTURE_CHUNKS * 16, slot / TEXTURE_CHUNKS * 16, 16);
+					if (lit || LIT.get(slot)) {
+						upload(glowTexture, glowPixels, slot % TEXTURE_CHUNKS * 16, slot / TEXTURE_CHUNKS * 16, 16);
+						LIT.set(slot, lit);
+					}
 					held[slot] = key;
 				}
 			}
@@ -461,35 +579,52 @@ public final class Minimap {
 		return Math.floorMod(cz, TEXTURE_CHUNKS) * TEXTURE_CHUNKS + Math.floorMod(cx, TEXTURE_CHUNKS);
 	}
 
-	private static void upload(int x, int y, int size) {
-		pixels.position(0).limit(size * size * 4);
-		RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.texture(), pixels, 0, 0, x, y, size, size);
-		pixels.clear();
+	private static void upload(TextureResources to, ByteBuffer from, int x, int y, int size) {
+		from.position(0).limit(size * size * 4);
+		RenderSystem.getDevice().createCommandEncoder().writeToTexture(to.texture(), from, 0, 0, x, y, size, size);
+		from.clear();
 	}
 
-	/** One chunk's colours into the buffer: freshly mapped, else as saved for the world map, else blank. */
-	private static void putPixels(int cx, int cz, int offset, int stride) {
-		ChunkColors chunk = chunks.get(ChunkPos.pack(cx, cz));
-		int[] from = chunk == null ? null : chunk.argb();
-		int start = 0, row = 16;
-		if (from == null && ConfigManager.get().minimap.worldMap) {
-			MapStore.Region region = MapStore.region(cx >> 5, cz >> 5);
-			if (region.loading) {
-				if (!waitingFor.contains(region)) {
-					waitingFor.add(region);
-				}
-			} else {
-				from = region.pixels;
-				row = MapStore.REGION;
-				start = (cz & 31) * 16 * row + (cx & 31) * 16;
+	/** What's saved of a chunk's region, or null while it's being read. */
+	private static int @Nullable [] saved(int layer, int cx, int cz) {
+		MapStore.Region region = MapStore.region(layer, cx >> 5, cz >> 5);
+		if (region.loading) {
+			if (!waitingFor.contains(region)) {
+				waitingFor.add(region);
 			}
+			return null;
+		}
+		return region.pixels;
+	}
+
+	/** Another layer's part of the map, shown darker where yours has nothing yet. */
+	private static int faded(int argb) {
+		return argb == 0 ? 0 : 0xFF000000 | (argb >> 16 & 255) * 2 / 5 << 16 | (argb >> 8 & 255) * 2 / 5 << 8 | (argb & 255) * 2 / 5;
+	}
+
+	/** One chunk's colours into the buffers: freshly mapped, else as saved for the world map, else blank. Returns whether any of it is lit. */
+	private static boolean putPixels(int cx, int cz, int offset, int stride) {
+		ChunkColors chunk = chunks.get(ChunkPos.pack(cx, cz));
+		int[] fresh = chunk == null ? null : chunk.argb();
+		int[] kept = null, under = null;
+		int start = ((cz & 31) * MapStore.REGION + (cx & 31)) * 16;
+		boolean lit = false;
+		if ((fresh == null || layer != MapStore.WHOLE) && ConfigManager.get().minimap.worldMap) {
+			kept = saved(layer, cx, cz);
+			under = layer == MapStore.WHOLE ? null : saved(MapStore.WHOLE, cx, cz);
 		}
 		// past the map limit is only possible in chunks that reach over it
 		boolean cut = limit != null && (cx * 16 < limit.minX() || cz * 16 < limit.minZ() || cx * 16 + 16 > limit.maxX() || cz * 16 + 16 > limit.maxZ());
 		for (int z = 0; z < 16; z++) {
 			int at = offset + z * stride;
 			for (int x = 0; x < 16; x++, at += 4) {
-				int argb = from == null ? UNKNOWN : from[start + z * row + x];
+				int argb = fresh == null ? 0 : fresh[z * 16 + x];
+				if (argb == 0 && kept != null) {
+					argb = kept[start + z * MapStore.REGION + x];
+				}
+				if (argb == 0 && under != null) {
+					argb = faded(under[start + z * MapStore.REGION + x]);
+				}
 				if (argb == 0) {
 					argb = UNKNOWN;
 				}
@@ -501,9 +636,17 @@ public final class Minimap {
 						argb = edge ? LIMIT_LINE : UNKNOWN;
 					}
 				}
-				pixels.putInt(at, MapStore.rgba(argb));
+				pixels.putInt(at, MapStore.rgba(argb | 0xFF000000));
+				glowPixels.putInt(at, MapStore.rgba(MapStore.glow(argb)));
+				lit |= MapStore.light(argb) != 0;
 			}
 		}
+		return lit;
+	}
+
+	/** Is there any light from blocks on the picture? */
+	public static boolean hasGlow() {
+		return !LIT.isEmpty();
 	}
 
 	/**
@@ -511,14 +654,25 @@ public final class Minimap {
 	 * storms), so the map matches the world. White where there's no sky or when turned off.
 	 */
 	public static int dayNightTint(Minecraft mc) {
-		if (mc.level == null || !com.nevin.marmalade.config.ConfigManager.get().minimap.dayNight || !mc.level.dimensionType().hasSkyLight()) {
-			return 0xFFFFFFFF;
-		}
-		float night = Math.clamp(mc.level.getSkyDarken() / 11F, 0F, 1F);
+		float night = night(mc);
 		int r = Math.round(255 * (1 - 0.62F * night));
 		int g = Math.round(255 * (1 - 0.56F * night));
 		int b = Math.round(255 * (1 - 0.38F * night));
 		return 0xFF000000 | r << 16 | g << 8 | b;
+	}
+
+	/** How dark it is outside, 0 by day to 1 at night; always 0 where the map doesn't get dark. */
+	private static float night(Minecraft mc) {
+		return mc.level == null || !lights(mc.level) || !ConfigManager.get().minimap.dayNight ? 0 : Math.clamp(mc.level.getSkyDarken() / 11F, 0F, 1F);
+	}
+
+	/**
+	 * Colour to draw the picture of what's lit with, over the darkened map: the warm light of torches, fading in as
+	 * it gets dark. 0 when there's no need to.
+	 */
+	public static int glowTint(Minecraft mc) {
+		int alpha = Math.round(255 * night(mc));
+		return alpha == 0 ? 0 : alpha << 24 | 0xFFE9C4;
 	}
 
 	/** Where a world position lands on the map, as an offset in texture pixels from the centre. */

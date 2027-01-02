@@ -67,7 +67,7 @@ public class ScreenshotGalleryScreen extends Screen {
 		} else {
 			this.extractBlurredBackground(g);
 		}
-		g.fill(0, 0, width, height, 0xE0101216);
+		Ui.panel(g, 0, 0, width, height, 0xE0101216, 0);
 	}
 
 	@Override
@@ -75,10 +75,10 @@ public class ScreenshotGalleryScreen extends Screen {
 		int mx = g.mouseX();
 		int my = g.mouseY();
 		page = Math.clamp(page, 0, pages() - 1);
-		g.text(font, Component.literal("Screenshots").withStyle(ChatFormatting.BOLD), 10, 10, 0xFFFFFFFF, false);
-		g.text(font, files.size() + " pictures", 90, 10, 0xFF808080, false);
+		Ui.text(g, font, Component.literal("Screenshots").withStyle(ChatFormatting.BOLD), 10, 10, 0xFFFFFFFF, false);
+		Ui.text(g, font, files.size() + " pictures", 90, 10, 0xFF808080, false);
 		if (files.isEmpty()) {
-			g.centeredText(font, "No screenshots yet. Press F2 in game to take one.", width / 2, height / 2, 0xFFA0A0A0);
+			Ui.centered(g, font, "No screenshots yet. Press F2 in game to take one.", width / 2, height / 2, 0xFFA0A0A0);
 		}
 		int start = page * perPage();
 		for (int i = 0; i < perPage() && start + i < files.size(); i++) {
@@ -93,7 +93,7 @@ public class ScreenshotGalleryScreen extends Screen {
 				thumb.draw(g, x, y + (CELL_H - h) / 2, CELL_W, h);
 			} else {
 				g.fill(x, y, x + CELL_W, y + CELL_H, 0xFF1A1A1A);
-				g.centeredText(font, "...", x + CELL_W / 2, y + CELL_H / 2 - 4, 0xFF606060);
+				Ui.centered(g, font, "...", x + CELL_W / 2, y + CELL_H / 2 - 4, 0xFF606060);
 				if (loading.add(file)) {
 					Screenshots.loadImage(file, CELL_W * 2, CELL_H * 2, image -> {
 						if (thumbs.containsKey(file) || !loading.contains(file)) {
@@ -105,11 +105,11 @@ public class ScreenshotGalleryScreen extends Screen {
 				}
 			}
 			String name = file.getFileName().toString().replace(".png", "");
-			g.text(font, font.plainSubstrByWidth(name, CELL_W), x, y + CELL_H + 3, 0xFFA0A0A0, false);
+			Ui.text(g, font, font.plainSubstrByWidth(name, CELL_W), x, y + CELL_H + 3, 0xFFA0A0A0, false);
 		}
 		int by = height - 26;
 		button(g, "\u25C0", 10, by, 20, mx, my);
-		g.text(font, (page + 1) + " / " + pages(), 36, by + 4, 0xFFFFFFFF, false);
+		Ui.text(g, font, (page + 1) + " / " + pages(), 36, by + 4, 0xFFFFFFFF, false);
 		button(g, "\u25B6", 76, by, 20, mx, my);
 		button(g, "Open Folder", width / 2 - 40, by, 80, mx, my);
 		button(g, "Done", width - 70, by, 60, mx, my);
@@ -118,8 +118,8 @@ public class ScreenshotGalleryScreen extends Screen {
 
 	private void button(GuiGraphicsExtractor g, String label, int x, int y, int w, int mx, int my) {
 		boolean over = mx >= x && mx < x + w && my >= y && my < y + 16;
-		g.fill(x, y, x + w, y + 16, over ? 0xC0404040 : 0xA0202020);
-		g.centeredText(font, label, x + w / 2, y + 4, 0xFFFFFFFF);
+		Ui.button(g, x, y, w, 16, over, over ? 0xC0404040 : 0xA0202020);
+		Ui.label(g, font, label, x + w / 2, y + 4, 0xFFFFFFFF);
 	}
 
 	private static boolean in(double mx, double my, int x, int y, int w, int h) {
@@ -173,7 +173,9 @@ public class ScreenshotGalleryScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
-		page = Math.floorMod(page + (scrollY > 0 ? -1 : 1), pages());
+		if (scrollY != 0) {
+			page = Math.floorMod(page + (scrollY > 0 ? -1 : 1), pages());
+		}
 		return true;
 	}
 

@@ -25,6 +25,7 @@ public class WaypointListScreen extends Screen {
 
 	private final Screen parent;
 	private double scroll;
+	private final com.nevin.marmalade.feature.SmoothScroll.Glide glide = new com.nevin.marmalade.feature.SmoothScroll.Glide();
 	private final Confirm confirm = new Confirm();
 
 	public WaypointListScreen(Screen parent) {
@@ -109,13 +110,13 @@ public class WaypointListScreen extends Screen {
 		int mx = g.mouseX();
 		int my = g.mouseY();
 		int lx = left();
-		g.fill(lx, 8, lx + W, height - 8, 0xE0101010);
-		g.fill(lx, 8, lx + W, 9, ACCENT);
-		g.text(font, Component.literal("Waypoints").withStyle(ChatFormatting.BOLD), lx + 8, 16, 0xFFFFFFFF, false);
-		g.text(font, SlotLockName.here(), lx + 80, 16, 0xFF707070, false);
+		Ui.panel(g, lx, 8, W, height - 16, 0xE0101010, ACCENT);
+		Ui.text(g, font, Component.literal("Waypoints").withStyle(ChatFormatting.BOLD), lx + 8, 16, 0xFFFFFFFF, false);
+		Ui.text(g, font, SlotLockName.here(), lx + 80, 16, 0xFF707070, false);
 
 		List<Waypoints.Waypoint> list = sorted();
 		String dim = Waypoints.currentDimension(this.minecraft);
+		scroll = glide.frame(scroll);
 		g.enableScissor(lx, listTop(), lx + W, listBottom());
 		for (int i = 0; i < list.size(); i++) {
 			Waypoints.Waypoint w = list.get(i);
@@ -125,14 +126,14 @@ public class WaypointListScreen extends Screen {
 			}
 			boolean here = w.dimension.equals(dim);
 			boolean hovered = mx >= lx && mx < lx + W && my >= y && my < y + ROW - 2 && my >= listTop() && my < listBottom();
-			g.fill(lx + 4, y, lx + W - 4, y + ROW - 2, hovered ? 0xC0000000 : 0x80000000);
+			Ui.row(g, lx + 4, y, W - 8, ROW - 2, hovered, hovered ? 0xC0000000 : 0x80000000);
 			g.fill(lx + 8, y + 5, lx + 18, y + 15, w.color);
 			String symbol = w.symbolOrInitial();
 			g.text(font, symbol, lx + 13 - font.width(symbol) / 2, y + 6, 0xFFFFFFFF, true);
 			int textColor = Waypoints.shown(w) ? (here ? 0xFFFFFFFF : 0xFF909090) : 0xFF606060;
-			g.text(font, w.name, lx + 24, y + 2, textColor, false);
+			Ui.text(g, font, w.name, lx + 24, y + 2, textColor, false);
 			String info = w.x + " " + w.y + " " + w.z + "   " + (here ? (int) distance(w) + "m" : Waypoints.dimensionName(w.dimension));
-			g.text(font, info, lx + 24, y + 11, 0xFF808080, false);
+			Ui.text(g, font, info, lx + 24, y + 11, 0xFF808080, false);
 			boolean sure = confirm.asking(w);
 			for (Action a : Action.values()) {
 				if (sure && a == Action.EDIT) {
@@ -148,13 +149,13 @@ public class WaypointListScreen extends Screen {
 				int bw = actionW(a, sure);
 				boolean over = hovered && mx >= bx && mx < bx + bw;
 				boolean asks = sure && a == Action.DELETE;
-				g.fill(bx, y + 3, bx + bw, y + ROW - 5, asks ? 0xC0A03030 : over ? 0xC0404040 : 0x90303030);
-				g.centeredText(font, label, bx + bw / 2, y + 6, a == Action.DELETE && !asks ? 0xFFFF6666 : 0xFFFFFFFF);
+				Ui.button(g, bx, y + 3, bw, ROW - 8, over, false, true, asks, asks ? 0xC0A03030 : over ? 0xC0404040 : 0x90303030);
+				Ui.label(g, font, label, bx + bw / 2, y + 6, a == Action.DELETE && !asks ? 0xFFFF6666 : 0xFFFFFFFF);
 			}
 		}
 		g.disableScissor();
 		if (list.isEmpty()) {
-			g.centeredText(font, "No waypoints yet. Press \"Add Here\" or your New Waypoint key.", width / 2, listTop() + 20, 0xFFA0A0A0);
+			Ui.centered(g, font, "No waypoints yet. Press \"Add Here\" or your New Waypoint key.", width / 2, listTop() + 20, 0xFFA0A0A0);
 		}
 
 		int by = height - 28;
@@ -166,8 +167,8 @@ public class WaypointListScreen extends Screen {
 
 	private void button(GuiGraphicsExtractor g, String label, int bx, int by, int bw, int mx, int my) {
 		boolean over = mx >= bx && mx < bx + bw && my >= by && my < by + 16;
-		g.fill(bx, by, bx + bw, by + 16, over ? 0xC0404040 : 0xA0202020);
-		g.centeredText(font, label, bx + bw / 2, by + 4, 0xFFFFFFFF);
+		Ui.button(g, bx, by, bw, 16, over, over ? 0xC0404040 : 0xA0202020);
+		Ui.label(g, font, label, bx + bw / 2, by + 4, 0xFFFFFFFF);
 	}
 
 	// ---------------------------------------------------------------- input
@@ -242,8 +243,7 @@ public class WaypointListScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
-		int max = Math.max(0, sorted().size() * ROW - (listBottom() - listTop()));
-		scroll = Math.clamp(scroll - scrollY * ROW, 0, max);
+		scroll = glide.by(scroll, -scrollY * ROW * 2, sorted().size() * ROW - (listBottom() - listTop()));
 		return true;
 	}
 

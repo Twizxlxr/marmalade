@@ -24,6 +24,7 @@ import net.minecraft.world.entity.npc.villager.VillagerDataHolder;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.level.block.InfestedBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
@@ -119,15 +120,29 @@ public final class LookAtInfo {
 			}
 		}
 		if (hit instanceof EntityHitResult entityHit) {
-			return entityInfo(mc, entityHit.getEntity());
+			if (!hidden(mc, entityHit.getEntity())) {
+				return entityInfo(mc, entityHit.getEntity());
+			}
+			hit = mc.player.pick(mc.player.blockInteractionRange(), 1.0F, false); // what you see through it
 		}
 		if (hit instanceof BlockHitResult blockHit && hit.getType() == HitResult.Type.BLOCK) {
-			BlockState state = mc.level.getBlockState(blockHit.getBlockPos());
+			BlockState state = asSeen(mc, mc.level.getBlockState(blockHit.getBlockPos()));
 			if (!state.isAir()) {
 				return blockInfo(mc, state, blockHit.getBlockPos());
 			}
 		}
 		return null;
+	}
+
+	/** Invisible to you, so the panel shouldn't give it away. An invisible item frame still shows its item. */
+	public static boolean hidden(Minecraft mc, Entity entity) {
+		return entity.isInvisibleTo(mc.player) && !(entity instanceof ItemFrame frame && !frame.getItem().isEmpty());
+	}
+
+	/** Infested stone looks just like stone, so in survival that's what it's called. */
+	private static BlockState asSeen(Minecraft mc, BlockState state) {
+		return state.getBlock() instanceof InfestedBlock infested && !mc.player.isCreative() && !mc.player.isSpectator()
+				? infested.hostStateByInfested(state) : state;
 	}
 
 	private static Info fluidInfo(FluidState fluid) {
